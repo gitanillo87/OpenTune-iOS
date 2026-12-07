@@ -1,0 +1,133 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var settings: SettingsStore
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerEngine
+    @Environment(\.dismiss) private var dismiss
+
+    private static let accents = [
+        "#7C4DFF", "#FF4081", "#1DB954", "#00B0FF", "#FFB300", "#FF5252", "#00E5FF",
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Quality", selection: $settings.settings.quality) {
+                        ForEach(AudioQuality.allCases) { quality in
+                            Text(quality.label).tag(quality)
+                        }
+                    }
+                    Toggle("Autoplay radio when the queue ends",
+                           isOn: $settings.settings.autoplayRadio)
+                } header: {
+                    Text("Playback")
+                } footer: {
+                    Text("Streams come from YouTube Music. If they are refused, add a personal stream resolver below.")
+                }
+
+                Section {
+                    TextField("Stream resolver template", text: $settings.settings.streamProxy)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                    SecureField("Cookie header (optional)", text: $settings.settings.cookies)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("Streams")
+                } footer: {
+                    Text("Resolver example: https://my-host/audio/{id} — {id} is replaced by the video id. The cookie header is sent to the player endpoint only, for people who sign in with their own account.")
+                }
+
+                Section {
+                    HStack {
+                        Text("Language")
+                        Spacer()
+                        TextField("hl", text: $settings.settings.hl)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 60)
+                            .textInputAutocapitalization(.never)
+                    }
+                    HStack {
+                        Text("Region")
+                        Spacer()
+                        TextField("gl", text: $settings.settings.gl)
+                            .multilineTextAlignment(.trailing)
+                            .frame(width: 60)
+                            .textInputAutocapitalization(.never)
+                    }
+                } header: {
+                    Text("Catalogue")
+                } footer: {
+                    Text("Two-letter codes, e.g. es / MX for Spanish and Mexico, or en / US.")
+                }
+
+                Section("Appearance") {
+                    HStack(spacing: 12) {
+                        ForEach(Self.accents, id: \.self) { hex in
+                            Circle()
+                                .fill(Color(hex: hex))
+                                .frame(width: 28, height: 28)
+                                .overlay(
+                                    Circle()
+                                        .strokeBorder(Color.white, lineWidth: settings.settings.accentHex == hex ? 2 : 0)
+                                )
+                                .onTapGesture { settings.settings.accentHex = hex }
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+
+                Section {
+                    HStack {
+                        Text("Liked songs")
+                        Spacer()
+                        Text("\(library.likedSongs.count)").foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("Playlists")
+                        Spacer()
+                        Text("\(library.playlists.count)").foregroundStyle(.secondary)
+                    }
+                    Button("Clear cached stream URLs") {
+                        StreamResolver.shared.clearCache()
+                    }
+                    Button("Stop playback", role: .destructive) {
+                        player.stop()
+                    }
+                } header: {
+                    Text("Data")
+                }
+
+                Section("About") {
+                    HStack {
+                        Text("Version")
+                        Spacer()
+                        Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")
+                            .foregroundStyle(.secondary)
+                    }
+                    Link("OpenTune on GitHub",
+                         destination: URL(string: "https://github.com/Arturo254/OpenTune")!)
+                    Link("Licence (GPL-3.0)",
+                         destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("This is an independent Swift port inspired by OpenTune for Android, which derives from InnerTune. It is not affiliated with YouTube or Google.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+            .navigationTitle("Settings")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+    }
+}
