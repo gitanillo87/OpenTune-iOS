@@ -1,7 +1,8 @@
 # OpenTune iOS
 
-Port a iOS, escrito desde cero en **Swift + SwiftUI**, de [OpenTune](https://github.com/Arturo254/OpenTune)
-(el cliente de YouTube Music para Android). Misma idea, mismas pantallas, otra plataforma.
+Port a iOS, escrito desde cero en **Swift + SwiftUI**, de OpenTune (el cliente de YouTube Music para
+Android, cuyo repositorio original ya no está en GitHub: ver *Créditos*). Misma idea, mismas
+pantallas, otra plataforma.
 
 > Estado: **0.1.0 — navegación completa, reproducción condicionada.** La app explora, busca y
 > muestra el catálogo real de YouTube Music; la reproducción necesita un resolvedor propio o una
