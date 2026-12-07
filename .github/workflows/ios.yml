@@ -54,7 +54,7 @@ jobs:
             build
 
       - name: Build the unsigned IPA
-        run: ./scripts/build-unsigned-ipa.sh
+        run: bash scripts/build-unsigned-ipa.sh
 
       - name: Upload the IPA
         uses: actions/upload-artifact@v4
