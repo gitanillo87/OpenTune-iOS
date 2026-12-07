@@ -1,0 +1,44 @@
+name: OpenTune
+options:
+  bundleIdPrefix: com.opentune
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_FILE: OpenTune/Info.plist
+    PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+targets:
+  OpenTune:
+    type: application
+    platform: iOS
+    sources:
+      - path: OpenTune
+        excludes:
+          - "Info.plist"
+          - "**/.DS_Store"
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        GENERATE_INFOPLIST_FILE: NO
+schemes:
+  OpenTune:
+    build:
+      targets:
+        OpenTune: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+    test:
+      config: Debug

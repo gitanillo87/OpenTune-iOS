@@ -1,0 +1,22 @@
+OpenTune iOS
+============
+
+An independent, from-scratch Swift/SwiftUI implementation of the OpenTune
+experience (a YouTube Music client), written for iOS.
+
+Credits and lineage
+-------------------
+
+The Android application this port is modelled after is OpenTune, by Arturo
+(https://github.com/Arturo254/OpenTune), which in turn derives from the
+InnerTune family of clients (https://github.com/z-huang/InnerTune).
+
+No Kotlin or Java source was copied into this repository: the Swift code here
+was written independently against the public InnerTube endpoints that all of
+these clients use. The project is nevertheless released under the GNU General
+Public License v3.0 (see LICENSE) out of respect for that lineage, and this
+notice must be kept with the source.
+
+"OpenTune", "YouTube" and "YouTube Music" are trademarks of their respective
+owners. This project is not affiliated with, endorsed by, or sponsored by any
+of them.

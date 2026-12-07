@@ -1,0 +1,21 @@
+# macOS / Xcode
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcprof*
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# XcodeGen output (regenerated with `xcodegen generate`)
+OpenTune.xcodeproj/
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Secrets / local notes
+Secrets.xcconfig
+NOTES.local.md
