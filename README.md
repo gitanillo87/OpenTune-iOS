@@ -14,7 +14,7 @@ pantallas, otra plataforma.
 
 | Android (OpenTune) | iOS (este repo) |
 |---|---|
-| Kotlin + Jetpack Compose | Swift 5.9 + SwiftUI |
+| Kotlin + Jetpack Compose | Swift 5 + SwiftUI |
 | Media3 / ExoPlayer | AVPlayer + `MPNowPlayingInfoCenter` |
 | InnerTube (Ktor/OkHttp) | `InnerTube.swift` sobre `URLSession` async |
 | Hilt | `AppState` + `@EnvironmentObject` |
@@ -37,7 +37,8 @@ Además: reproducción en segundo plano, controles en la pantalla de bloqueo y e
 
 ## Requisitos
 
-- macOS con **Xcode 15 o superior** (iOS 16+). No se compila en Windows ni en Linux.
+- macOS con **Xcode 15 o superior** (iOS 16+) o, si no tienes Mac, la CI de GitHub Actions de este
+  repo. No se compila en Windows ni en Linux.
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen): `brew install xcodegen`.
 - Cuenta de desarrollador para firmar, o AltStore/Sideloadly para instalar en tu iPhone.
 
@@ -53,10 +54,42 @@ open OpenTune.xcodeproj
 En Xcode: elige tu equipo en *Signing & Capabilities*, selecciona tu iPhone y pulsa Run.
 Para generar un `.ipa` que puedas sideloadear: *Product → Archive → Distribute App → Ad Hoc*.
 
+Sin abrir Xcode también puedes sacar un `.ipa` sin firmar (el mismo que produce la CI) con
+`scripts/build-unsigned-ipa.sh`.
+
 El proyecto no tiene dependencias externas (ni SPM ni CocoaPods): se abre y compila tal cual.
 
 Sin XcodeGen también vale: crea un proyecto iOS de tipo *App* con SwiftUI, arrastra la carpeta
 `OpenTune/` y usa `OpenTune/Info.plist` como Info.plist.
+
+## Compilar sin Mac: GitHub Actions
+
+`.github/workflows/ios.yml` compila el proyecto en un runner `macos-15` con Xcode de verdad, así que
+sirve para saber si compila sin tener un Mac. En cada push a `main`, en cada pull request y al
+lanzarlo a mano desde la pestaña **Actions**:
+
+1. instala XcodeGen y genera `OpenTune.xcodeproj`;
+2. compila para el simulador (aquí se ven los errores de Swift);
+3. archiva para dispositivo **sin firmar** y empaqueta `OpenTune-unsigned.ipa`;
+4. lo sube como artifact `OpenTune-unsigned-ipa` (30 días).
+
+Para usarlo, sube el repo a GitHub:
+
+```bash
+git remote add origin https://github.com/<tu-usuario>/OpenTune-iOS.git
+git push -u origin main
+```
+
+Luego, en GitHub → **Actions** → *iOS* → abre la ejecución → descarga el artifact. Si etiquetas una
+versión (`git tag v0.1.0 && git push --tags`), el `.ipa` se adjunta también como asset del Release.
+
+El `.ipa` sale **sin firmar**: iOS no instala apps sin firma. Se firma al instalarlo con
+[Sideloadly](https://sideloadly.io), [AltStore](https://altstore.io), SideStore o TrollStore usando tu
+Apple ID (gratis, caduca a los 7 días; con cuenta de desarrollador, un año). Si prefieres que CI firme
+el binario, hay que guardar el certificado `.p12` y el perfil de aprovisionamiento como *secrets* e
+importarlos al keychain en el workflow; no viene configurado porque necesita tus credenciales.
+
+Los repos públicos gastan minutos gratis; en uno privado, macOS multiplica por 10 el consumo.
 
 ## Reproducción: lo que tienes que saber
 
@@ -89,6 +122,8 @@ OpenTune/
   Player/     PlayerEngine (AVPlayer, cola, now playing), StreamResolver
   Store/      SettingsStore, LibraryStore
   Views/      RootView, Home/Explore, Search, Library, Player, Queue, Settings, Components
+scripts/      build-unsigned-ipa.sh (mismo .ipa que produce la CI)
+.github/      workflows/ios.yml (build en macOS, artifact y Release)
 ```
 
 - `JSONValue` evita atar la app a cientos de `Codable` que YouTube cambia cada mes.

@@ -289,7 +289,7 @@ struct ShelfView: View {
             case .carousel:
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 12) {
-                        ForEach(shelf.items) { ref in
+                        ForEach(shelf.items, id: \.identity) { ref in
                             MediaCard(ref: ref)
                         }
                     }

@@ -2,10 +2,11 @@ import Foundation
 
 /// Resolves a playable URL for a track.
 ///
-/// Playback has two sources, in order:
-/// 1. A personal resolver template from Settings (`https://host/audio/{id}`),
+/// Playback has three sources, in order:
+/// 1. A file imported into the Library (`file://`, no network at all).
+/// 2. A personal resolver template from Settings (`https://host/audio/{id}`),
 ///    for people who run their own stream backend.
-/// 2. The InnerTube `player` endpoint, using the cookies in Settings when the
+/// 3. The InnerTube `player` endpoint, using the cookies in Settings when the
 ///    user has pasted some.
 ///
 /// URLs from YouTube are short lived, so they are cached for twenty minutes.

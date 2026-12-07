@@ -30,6 +30,10 @@ Documento de trabajo: qué se tradujo, qué cambió y por qué.
 6. **Archivos locales.** La Librería copia el archivo elegido al contenedor de la app
    (`Application Support/OpenTune/Audio`) y lo reproduce con `file://`, sin pasar por YouTube. Sirve
    para probar reproductor, cola y controles sin depender del endpoint `player`.
+7. **Compilación en la nube.** `.github/workflows/ios.yml` usa un runner macOS para compilar lo mismo
+   que compilaría Xcode en un Mac (simulador + archivo sin firmar) y deja un `.ipa` descargable. Es la
+   forma de detectar errores de compilación sin tener el Mac delante; la verificación es la ejecución
+   verde en Actions, no el build local.
 
 ## Verificado contra la API real (2026-12)
 

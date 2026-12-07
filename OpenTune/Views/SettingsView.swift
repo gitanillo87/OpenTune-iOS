@@ -108,8 +108,8 @@ struct SettingsView: View {
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")
                             .foregroundStyle(.secondary)
                     }
-                    Link("OpenTune on GitHub",
-                         destination: URL(string: "https://github.com/Arturo254/OpenTune")!)
+                    Link("OpenTune's author on GitHub",
+                         destination: URL(string: "https://github.com/Arturo254")!)
                     Link("Licence (GPL-3.0)",
                          destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
 

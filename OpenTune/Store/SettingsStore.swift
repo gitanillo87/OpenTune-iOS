@@ -69,7 +69,7 @@ extension Color {
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
         var value: UInt64 = 0
-        Scanner(string: cleaned).scanHexInt64(&value)
+        _ = Scanner(string: cleaned).scanHexInt64(&value)
         let red, green, blue, alpha: Double
         switch cleaned.count {
         case 3:
