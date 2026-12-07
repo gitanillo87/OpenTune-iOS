@@ -297,7 +297,7 @@ struct ShelfView: View {
                 }
             case .list:
                 LazyVStack(spacing: 0) {
-                    ForEach(shelf.items) { ref in
+                    ForEach(shelf.items, id: \.identity) { ref in
                         if tapSongPlays, let song = ref.song {
                             SongRow(song: song, context: songContext.isEmpty ? [song] : songContext)
                         } else {

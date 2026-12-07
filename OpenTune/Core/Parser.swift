@@ -308,15 +308,19 @@ enum Parser {
 
         var artists: [String] = []
         var artistIds: [String] = []
+        var album: String?
         let byline = panel["longBylineText"]?["runs"]?.arrayValue
             ?? panel["shortBylineText"]?["runs"]?.arrayValue
             ?? []
         for run in byline {
             let text = run["text"]?.stringValue?.trimmingCharacters(in: .whitespaces) ?? ""
-            if text.isEmpty || text == "•" { continue }
-            artists.append(text)
-            if let id = run["navigationEndpoint"]?["browseEndpoint"]?["browseId"]?.stringValue {
+            guard !text.isEmpty, text != "•", text != "·" else { continue }
+            guard let id = run["navigationEndpoint"]?["browseEndpoint"]?["browseId"]?.stringValue else { continue }
+            if id.hasPrefix("UC") {
+                artists.append(text)
                 artistIds.append(id)
+            } else if id.hasPrefix("MPRE"), album == nil {
+                album = text
             }
         }
 
@@ -326,6 +330,7 @@ enum Parser {
                     title: title,
                     artists: artists,
                     artistIds: artistIds,
+                    album: album,
                     duration: duration,
                     artwork: artworkURL(from: panel, keys: ["thumbnail", "thumbnailRenderer"]))
     }
