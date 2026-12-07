@@ -26,7 +26,10 @@ Documento de trabajo: qué se tradujo, qué cambió y por qué.
 4. **Cola única.** El índice actual vive en `queue`, así que "reordenar" y "eliminar" no
    desincronizan el ítem en reproducción.
 5. **Radio al terminar.** Con `autoplayRadio` activo, al acabar la cola se pide `next` con
-   `playlistId: RDAMVM<videoId>` y se añaden hasta 30 temas.
+   `playlistId: RDAMVM<videoId>` y se añaden hasta 30 temas (la API devuelve 50).
+6. **Archivos locales.** La Librería copia el archivo elegido al contenedor de la app
+   (`Application Support/OpenTune/Audio`) y lo reproduce con `file://`, sin pasar por YouTube. Sirve
+   para probar reproductor, cola y controles sin depender del endpoint `player`.
 
 ## Verificado contra la API real (2026-12)
 
@@ -36,6 +39,8 @@ Con `curl`/Python, mismos parámetros que usa la app:
 - `search` con `params` de canciones/álbumes/artistas/listas → 20/20/9/20 filas.
 - `browse MPRE…` (álbum) → `musicResponsiveHeaderRenderer` + pista + "Releases for you".
 - `browse UC…` (artista) → `musicImmersiveHeaderRenderer` + "Top songs" + "Albums".
+- `music/get_search_suggestions` → 6 sugerencias (`searchSuggestionRenderer`).
+- `next` con `playlistId: RDAMVM<videoId>` → 50 elementos de cola (`playlistPanelVideoRenderer`).
 - `player` anónimo (WEB_REMIX, IOS_MUSIC, ANDROID_MUSIC, ANDROID_VR, TVHTML5, MWEB) → `LOGIN_REQUIRED`
   o `UNPLAYABLE`. De ahí el resolvedor configurable.
 

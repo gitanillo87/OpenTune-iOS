@@ -25,7 +25,8 @@ Pantallas incluidas:
 - **Home**: mixes, novedades, listas y carruseles tal como los manda YouTube Music.
 - **Explore**: la página de exploración.
 - **Search**: con filtros (todo, canciones, álbumes, artistas, listas) y sugerencias.
-- **Library**: canciones que te gustan, historial, listas propias (crear, renombrar, borrar).
+- **Library**: canciones que te gustan, historial, listas propias (crear, renombrar, borrar) y
+  **archivos locales** (importa un m4a/mp3 y suena offline, sin YouTube).
 - **Detalle**: álbum, artista y playlist con cabecera, "Play" y "Shuffle".
 - **Reproductor**: pantalla completa, cola reordenable, aleatorio, repetir, like, menú de canción.
 - **Ajustes**: calidad, idioma/región, color de acento, cookies, resolvedor de streams.

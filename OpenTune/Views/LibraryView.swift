@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct LibraryView: View {
     @EnvironmentObject private var library: LibraryStore
@@ -6,6 +7,8 @@ struct LibraryView: View {
     @EnvironmentObject private var player: PlayerEngine
     @State private var isCreatingPlaylist = false
     @State private var newPlaylistName = ""
+    @State private var isImporting = false
+    @State private var importError: String?
 
     var body: some View {
         List {
@@ -21,6 +24,12 @@ struct LibraryView: View {
                                color: .orange,
                                title: "Recently played",
                                detail: "\(library.recent.count) songs")
+                }
+                NavigationLink(value: LibraryRoute.local) {
+                    LibraryRow(symbol: "folder.fill",
+                               color: .teal,
+                               title: "Local files",
+                               detail: "\(library.localSongs.count) songs")
                 }
             }
 
@@ -54,13 +63,31 @@ struct LibraryView: View {
         .navigationTitle("Library")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
-                Button {
-                    newPlaylistName = ""
-                    isCreatingPlaylist = true
+                Menu {
+                    Button {
+                        newPlaylistName = ""
+                        isCreatingPlaylist = true
+                    } label: {
+                        Label("New playlist", systemImage: "music.note.list")
+                    }
+                    Button {
+                        isImporting = true
+                    } label: {
+                        Label("Import audio file", systemImage: "square.and.arrow.down")
+                    }
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("New playlist")
+                .accessibilityLabel("Add")
+            }
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
+            switch result {
+            case let .success(urls):
+                guard let url = urls.first else { return }
+                Task { _ = await library.importAudio(from: url) }
+            case let .failure(error):
+                importError = error.localizedDescription
             }
         }
         .alert("New playlist", isPresented: $isCreatingPlaylist) {
@@ -68,6 +95,18 @@ struct LibraryView: View {
             Button("Cancel", role: .cancel) {}
             Button("Create") {
                 _ = library.createPlaylist(named: newPlaylistName)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let importError {
+                Text(importError)
+                    .font(.footnote)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Color.orange.opacity(0.92), in: Capsule())
+                    .padding(.top, 8)
+                    .onTapGesture { self.importError = nil }
             }
         }
         .mediaDestinations()
@@ -103,6 +142,7 @@ struct LibraryRow: View {
 enum LibraryRoute: Hashable {
     case liked
     case recent
+    case local
 }
 
 struct LikedSongsScreen: View {
@@ -226,7 +266,62 @@ struct LocalPlaylistScreen: View {
     }
 }
 
-/// Routes for the two built-in library screens.
+struct LocalFilesScreen: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerEngine
+    @State private var isImporting = false
+
+    var body: some View {
+        ScrollView {
+            if library.localSongs.isEmpty {
+                EmptyState(symbol: "folder",
+                           title: "No imported audio",
+                           message: "Use the + button in Library to copy an audio file into the app. It plays offline, without YouTube.")
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(library.localSongs) { song in
+                        SongRow(song: song, context: library.localSongs)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    library.removeLocal(song)
+                                } label: {
+                                    Label("Delete file", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .navigationTitle("Local files")
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                HStack(spacing: 16) {
+                    Button {
+                        isImporting = true
+                    } label: {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    .accessibilityLabel("Import audio file")
+
+                    Button {
+                        guard !library.localSongs.isEmpty else { return }
+                        player.playSongs(library.localSongs)
+                    } label: {
+                        Image(systemName: "play.fill")
+                    }
+                    .disabled(library.localSongs.isEmpty)
+                }
+            }
+        }
+        .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
+            guard case let .success(urls) = result, let url = urls.first else { return }
+            Task { _ = await library.importAudio(from: url) }
+        }
+    }
+}
+
+/// Routes for the built-in library screens.
 struct LibraryRouteDestination: View {
     let route: LibraryRoute
 
@@ -234,6 +329,7 @@ struct LibraryRouteDestination: View {
         switch route {
         case .liked: LikedSongsScreen()
         case .recent: RecentScreen()
+        case .local: LocalFilesScreen()
         }
     }
 }

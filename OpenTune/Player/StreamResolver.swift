@@ -17,6 +17,12 @@ final class StreamResolver {
     private let lifetime: TimeInterval = 20 * 60
 
     func resolve(_ song: Song, settings: AppSettings) async throws -> URL {
+        if let local = LibraryStore.localURL(for: song) {
+            guard FileManager.default.fileExists(atPath: local.path) else {
+                throw InnerTubeError.noAudioStream("The imported file is no longer on this device.")
+            }
+            return local
+        }
         if let templated = proxyURL(for: song, template: settings.streamProxy) {
             return templated
         }

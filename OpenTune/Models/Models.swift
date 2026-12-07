@@ -31,6 +31,9 @@ struct Song: Identifiable, Codable, Hashable {
     var isVideo: Bool = false
     var isExplicit: Bool = false
     var plays: String?
+    /// Path of an imported file, relative to the app's Application Support
+    /// folder. Set for songs added with the local file importer.
+    var localPath: String?
 
     var artistLine: String {
         artists.isEmpty ? "Unknown artist" : artists.joined(separator: ", ")
