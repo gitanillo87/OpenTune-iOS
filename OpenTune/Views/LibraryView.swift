@@ -85,7 +85,11 @@ struct LibraryView: View {
             switch result {
             case let .success(urls):
                 guard let url = urls.first else { return }
-                Task { _ = await library.importAudio(from: url) }
+                Task {
+                    if await library.importAudio(from: url) == nil {
+                        importError = "That file could not be copied into the app."
+                    }
+                }
             case let .failure(error):
                 importError = error.localizedDescription
             }
@@ -270,6 +274,7 @@ struct LocalFilesScreen: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerEngine
     @State private var isImporting = false
+    @State private var importError: String?
 
     var body: some View {
         ScrollView {
@@ -315,8 +320,23 @@ struct LocalFilesScreen: View {
             }
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
-            guard case let .success(urls) = result, let url = urls.first else { return }
-            Task { _ = await library.importAudio(from: url) }
+            switch result {
+            case let .success(urls):
+                guard let url = urls.first else { return }
+                Task {
+                    if await library.importAudio(from: url) == nil {
+                        importError = "That file could not be copied into the app."
+                    }
+                }
+            case let .failure(error):
+                importError = error.localizedDescription
+            }
+        }
+        .alert("Import failed", isPresented: Binding(get: { importError != nil },
+                                                    set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: {
+            Text(importError ?? "")
         }
     }
 }

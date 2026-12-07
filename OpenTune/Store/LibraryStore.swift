@@ -15,6 +15,18 @@ private struct LibrarySnapshot: Codable {
     var local: [Song] = []
 }
 
+extension LibrarySnapshot {
+    /// Decoded field by field so a library written by an older build (or a
+    /// Song that gained a property) never fails to load and gets overwritten.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        liked = (try? container.decode([Song].self, forKey: .liked)) ?? []
+        playlists = (try? container.decode([UserPlaylist].self, forKey: .playlists)) ?? []
+        recent = (try? container.decode([Song].self, forKey: .recent)) ?? []
+        local = (try? container.decode([Song].self, forKey: .local)) ?? []
+    }
+}
+
 @MainActor
 final class LibraryStore: ObservableObject {
     @Published private(set) var likedSongs: [Song] = []
@@ -127,6 +139,10 @@ final class LibraryStore: ObservableObject {
         }
         localSongs.removeAll { $0.id == song.id }
         likedSongs.removeAll { $0.id == song.id }
+        recent.removeAll { $0.id == song.id }
+        for index in playlists.indices {
+            playlists[index].songs.removeAll { $0.id == song.id }
+        }
         save()
     }
 

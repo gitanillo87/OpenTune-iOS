@@ -63,17 +63,20 @@ La reproducción de audio depende del endpoint `player` de YouTube. A día de ho
 `LOGIN_REQUIRED` / `UNPLAYABLE` a las peticiones anónimas de ese endpoint (y exige atestación con
 *tokens* PO), así que la app **no puede** sacar audio "de la nada" aunque la navegación funcione.
 
-`StreamResolver` admite dos fuentes, en este orden:
+`StreamResolver` admite tres fuentes, en este orden:
 
-1. **Resolvedor propio** — en Ajustes → Streams, escribe una plantilla como
+1. **Archivos locales** — Librería → **+ → Import audio file** copia el m4a/mp3 que elijas al
+   contenedor de la app y lo reproduce con `file://`. Es la forma de usar reproductor, cola,
+   aleatorio y controles sin depender de YouTube (y sin red).
+2. **Resolvedor propio** — en Ajustes → Streams, escribe una plantilla como
    `https://mi-servidor/audio/{id}`. `{id}` se sustituye por el id del vídeo y la app reproduce esa
    URL. Es la vía limpia para quien tenga su propio backend.
-2. **Cookies de tu cuenta** — pega la cabecera `Cookie` de una sesión de YouTube Music
+3. **Cookies de tu cuenta** — pega la cabecera `Cookie` de una sesión de YouTube Music
    (`SAPISID=...; __SECURE-3PAPISID=...`) en Ajustes → Streams. La app la envía solo al endpoint
    `player`; si tu sesión tiene acceso, el stream se resuelve y se reproduce.
 
 Si nada de eso está configurado, la app enseña el catálogo igual y muestra un aviso claro en el
-reproductor con un acceso directo a los ajustes. No hay descargas ni caché de audio.
+reproductor con un acceso directo a los ajustes. No hay descargas ni caché de audio de YouTube.
 
 ## Cómo está montado
 
@@ -102,6 +105,8 @@ OpenTune/
   aparece si lo activas en `PlayerView`).
 - Sin notificaciones de "nuevo lanzamiento".
 - La paginación de Home/Explore funciona, pero la de listas largas aún carga de golpe.
+- `Info.plist` deja ATS abierto (`NSAllowsArbitraryLoads`) para que un resolvedor propio por `http://`
+  funcione; si solo vas a usar `https`, quítalo antes de publicar en la App Store.
 
 ## Créditos y licencia
 

@@ -354,6 +354,15 @@ struct SongActions: View {
         ShareLink(item: URL(string: "https://music.youtube.com/watch?v=\(song.id)")!) {
             Label("Share", systemImage: "square.and.arrow.up")
         }
+        .disabled(song.localPath != nil)
+
+        if song.localPath != nil {
+            Button(role: .destructive) {
+                library.removeLocal(song)
+            } label: {
+                Label("Delete file", systemImage: "trash")
+            }
+        }
     }
 }
 
