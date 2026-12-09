@@ -12,15 +12,15 @@ import Foundation
 /// rate limited, or unable to reach YouTube. They are tried at the same time and
 /// the first playable answer wins, so one working instance is enough.
 enum RelayResolver {
-    /// Verified with a real request in December 2026, in this order. Every entry
-    /// is only a candidate.
+    /// Measured with real requests in December 2026, in this order. Every entry
+    /// is only a candidate: most public instances are down, blocked, or cannot
+    /// reach YouTube, and this one answered with a playable AAC track both
+    /// through `googlevideo` and through its own proxy.
     static let builtIn = [
         "https://yt.chocolatemoo53.com",
         "https://inv.nadeko.net",
         "https://invidious.nerdvpn.de",
-        "https://invidious.jing.rocks",
-        "https://iv.datura.network",
-        "https://invidious.privacyredirect.com",
+        "https://yewtu.be",
     ]
 
     /// How many instances are asked at once. Every one of them is a request that

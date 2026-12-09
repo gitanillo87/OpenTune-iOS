@@ -12,6 +12,12 @@ struct SettingsView: View {
         "#7C4DFF", "#FF4081", "#1DB954", "#00B0FF", "#FFB300", "#FF5252", "#00E5FF",
     ]
 
+    private var cookiesStatus: String {
+        let header = settings.settings.cookieHeader
+        if header.isEmpty { return "not set" }
+        return header.contains("SAPISID=") ? "session" : "no SAPISID"
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -34,13 +40,15 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    SecureField("Cookies (header or cookies.txt)", text: $settings.settings.cookies)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    NavigationLink {
+                        CookiesView()
+                    } label: {
+                        LabeledContent("YouTube cookies", value: cookiesStatus)
+                    }
                 } header: {
                     Text("Streams")
                 } footer: {
-                    Text("Resolver example: https://my-host/audio/{id} — {id} is replaced by the video id.\n\nIf YouTube answers “Sign in to confirm you're not a bot”, paste your cookies: a cookies.txt export for youtube.com, or the Cookie value from your browser's developer tools. They are sent to youtube.com only, and only when a track is resolved.")
+                    Text("Resolver example: https://my-host/audio/{id} — {id} is replaced by the video id.\n\nIf YouTube answers “Sign in to confirm you're not a bot”, open YouTube cookies and paste a cookies.txt export for youtube.com. They are sent to YouTube only, and only when a track is resolved.")
                 }
 
                 Section {
