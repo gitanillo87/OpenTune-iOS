@@ -34,13 +34,13 @@ struct SettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
-                    SecureField("Cookie header (optional)", text: $settings.settings.cookies)
+                    SecureField("Cookies (header or cookies.txt)", text: $settings.settings.cookies)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } header: {
                     Text("Streams")
                 } footer: {
-                    Text("Resolver example: https://my-host/audio/{id} — {id} is replaced by the video id. The cookie header is sent to the player endpoint only, for people who sign in with their own account.")
+                    Text("Resolver example: https://my-host/audio/{id} — {id} is replaced by the video id.\n\nIf YouTube answers “Sign in to confirm you're not a bot”, paste your cookies: a cookies.txt export for youtube.com, or the Cookie value from your browser's developer tools. They are sent to youtube.com only, and only when a track is resolved.")
                 }
 
                 Section {

@@ -279,6 +279,21 @@ final class InnerTube {
         }
 
         var message = "YouTube did not hand over a playable stream for this track."
+        let botCheck = refusals.contains {
+            let text = $0.lowercased()
+            return text.contains("not a bot") || text.contains("sign in to confirm")
+        }
+        if botCheck {
+            message = """
+            YouTube is asking this network to sign in ("Sign in to confirm you're not a bot").
+            It is a check on your internet address, not on the track. Two ways out: paste your YouTube cookies in Settings → Streams, or try another network (mobile data or a VPN). On its own it usually clears in a few hours.
+            """
+            if !config.cookies.isEmpty {
+                message += "\nThe cookies you pasted were sent and YouTube still refused them."
+            } else if refusals.count > 1 {
+                message += "\nEvery client it tried was refused:"
+            }
+        }
         if !refusals.isEmpty {
             message += "\n" + refusals.joined(separator: "\n")
         }
@@ -311,7 +326,7 @@ final class InnerTube {
         request.setValue("https://\(client.host)", forHTTPHeaderField: "Origin")
         request.setValue("https://\(client.host)/", forHTTPHeaderField: "Referer")
         request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
-        if client.sendsCookies && !config.cookies.isEmpty {
+        if !config.cookies.isEmpty {
             request.setValue(config.cookies, forHTTPHeaderField: "Cookie")
         }
 

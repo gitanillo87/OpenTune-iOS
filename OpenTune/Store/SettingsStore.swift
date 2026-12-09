@@ -27,6 +27,32 @@ struct AppSettings: Codable, Equatable {
     var streamProxy: String = ""
     var autoplayRadio: Bool = true
     var crossfade: Bool = false
+
+    /// The `Cookie` header value, from either a header or a `cookies.txt` export.
+    ///
+    /// Browser extensions export the Netscape format, one tab-separated line per
+    /// cookie. Sent as a header that whole file is invalid, so the lines that
+    /// belong to Google are turned into `name=value` pairs and the rest dropped.
+    var cookieHeader: String {
+        let raw = cookies.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return "" }
+        guard raw.contains("\t") else { return raw }
+
+        var pairs: [String] = []
+        for line in raw.split(whereSeparator: { $0.isNewline }) {
+            let text = String(line).replacingOccurrences(of: "\r", with: "")
+            if text.isEmpty || text.hasPrefix("#") { continue }
+            let fields = text.split(separator: "\t", omittingEmptySubsequences: false)
+            guard fields.count >= 7 else { continue }
+            let domain = fields[0].lowercased()
+            guard domain.contains("youtube.com") || domain.contains("google.com") else { continue }
+            let name = fields[5].trimmingCharacters(in: .whitespaces)
+            let value = fields[6].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            pairs.append("\(name)=\(value)")
+        }
+        return pairs.joined(separator: "; ")
+    }
 }
 
 @MainActor
@@ -61,7 +87,7 @@ final class SettingsStore: ObservableObject {
     private func apply() {
         InnerTube.shared.config = InnerTubeConfig(hl: settings.hl,
                                                   gl: settings.gl,
-                                                  cookies: settings.cookies)
+                                                  cookies: settings.cookieHeader)
     }
 }
 

@@ -23,6 +23,11 @@ final class StreamResolver {
 
     private var cache: [String: (source: PlaybackSource, expires: Date)] = [:]
     private let lifetime: TimeInterval = 20 * 60
+    /// The bot check is aimed at the network address, so asking again right away
+    /// only makes it worse. Until this passes, the same answer is repeated
+    /// without a request.
+    private var refusalUntil: Date?
+    private var refusalMessage = ""
 
     func resolve(_ song: Song, settings: AppSettings) async throws -> PlaybackSource {
         if let local = LibraryStore.localURL(for: song) {
@@ -37,6 +42,9 @@ final class StreamResolver {
         if let hit = cache[song.id], hit.expires > Date() {
             return hit.source
         }
+        if let until = refusalUntil, until > Date() {
+            throw InnerTubeError.noAudioStream(refusalMessage)
+        }
 
         // Google can hand over a URL that this network then refuses (HTTP 403:
         // the signature is tied to the requesting address). Probing it first and
@@ -44,7 +52,17 @@ final class StreamResolver {
         // that blames the file.
         var lastRefusal = ""
         for _ in 0..<3 {
-            let streams = try await InnerTube.shared.audioStreams(videoId: song.id)
+            let streams: [AudioStream]
+            do {
+                streams = try await InnerTube.shared.audioStreams(videoId: song.id)
+            } catch {
+                if Self.isBotCheck(error) {
+                    refusalMessage = error.localizedDescription
+                    refusalUntil = Date().addingTimeInterval(120)
+                }
+                throw error
+            }
+            refusalUntil = nil
             guard let stream = choose(from: streams, quality: settings.quality) else {
                 throw InnerTubeError.noAudioStream(
                     "YouTube only offered Opus/WebM audio for this track, which iOS cannot play."
@@ -121,6 +139,13 @@ final class StreamResolver {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
         let cleaned = String(id.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
         return cleaned.isEmpty ? "track" : cleaned
+    }
+
+    /// "Sign in to confirm you're not a bot" is a check on the address, not on
+    /// the track, and no client gets around it.
+    private static func isBotCheck(_ error: Error) -> Bool {
+        let text = error.localizedDescription.lowercased()
+        return text.contains("not a bot") || text.contains("sign in to confirm")
     }
 
     /// AVFoundation plays AAC in MP4 reliably and does not decode Opus in WebM,

@@ -98,6 +98,20 @@ loader, `AVPlayerItem.status`, avance real del reloj y control desde disco) y de
 pantalla para copiarlo: es la única forma de depurar en un dispositivo al que no se puede enchufar un
 depurador.
 
+## El bloqueo real: «Sign in to confirm you're not a bot» (2026-12-09)
+
+Con el cargador ya funcionando, el error que quedaba en el teléfono era otro, y no venía del
+reproductor: `ANDROID`, `ANDROID_VR` e `IOS` contestaban `Sign in to confirm you're not a bot` a la
+petición `player`. Es un control sobre la IP (redes compartidas, muchas peticiones seguidas), así que
+la app:
+
+- Lo detecta y **no lo confunde con un fallo de reproducción**: el mensaje del reproductor explica qué
+  es y qué hacer (otra red, cookies, esperar).
+- **Deja de pedir durante dos minutos** (`StreamResolver.refusalUntil`), porque reintentar alarga el
+  bloqueo. Antes, un reintento por canción multiplicaba las peticiones por nueve.
+- Envía las cookies a **todos** los clientes, no solo a los de música, y acepta un `cookies.txt` de
+  navegador además de la cabecera `Cookie` (`AppSettings.cookieHeader`).
+
 ## Pendiente
 
 - Login con el flujo de dispositivo de Google (cookies automáticas).

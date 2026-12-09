@@ -138,6 +138,20 @@ Límites honestos: los ids que no son música (o vídeos con restricción de eda
 contestar `UNPLAYABLE` o `LOGIN_REQUIRED`; ahí la app dice qué cliente falló y por qué, y queda el
 resolvedor o las cookies.
 
+### «Sign in to confirm you're not a bot»
+
+Si los tres clientes móviles contestan eso, YouTube está pidiendo iniciar sesión **desde tu dirección
+IP**, no por la canción. Suele aparecer en redes compartidas (CGNAT), tras muchas peticiones
+seguidas, o con VPN. La app lo dice así en el reproductor y deja de insistir durante dos minutos,
+porque repetir la petición solo empeora el bloqueo. Salidas, en orden:
+
+1. **Otra red**: datos móviles en lugar del Wi-Fi (o al contrario). Es lo más rápido y confirma que el
+   bloqueo es de la IP.
+2. **Tus cookies**: Ajustes → Streams acepta tanto el valor de la cabecera `Cookie` como un
+   `cookies.txt` exportado del navegador; de este se quedan solo los pares `name=value` de
+   `youtube.com`/`google.com`. Con sesión iniciada, YouTube deja de pedir la confirmación.
+3. **Esperar**: el bloqueo se levanta solo en unas horas.
+
 ## Cómo está montado
 
 ```
