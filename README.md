@@ -115,18 +115,24 @@ la mejor pista **AAC en MP4**: AVFoundation no decodifica Opus en WebM, así que
 Las URLs de YouTube van firmadas: la firma incluye la IP que las pidió y caducan. Por eso
 `StreamResolver` **comprueba la URL antes de dársela al reproductor** (un `GET` de un byte con
 `Range`) y, si esa red la rechaza, pide el stream al siguiente cliente en vez de fallar con un error
-que culpe al archivo. La descarga del audio la hace un `AVURLAsset` con el `User-Agent` y el
-`Referer` del cliente que pidió el stream (`AVURLAssetHTTPUserAgentKey`), no con el
-`AppleCoreMedia` por defecto.
+que culpe al archivo.
+
+Y el reproductor **no habla con Google directamente**. `AVPlayer` con una URL de `googlevideo` abre
+el archivo, lee la duración y en muchas redes se queda ahí: el reloj no avanza y no registra nada.
+Por eso `StreamResourceLoader` le da un esquema propio (`opentune-stream://`) y atiende él cada
+rango que el reproductor pide, descargándolo con `URLSession` y entregándolo según llega: sigue
+siendo streaming (no se baja la canción antes de sonar), pero el transporte lo hace el cliente que
+Google sí acepta, con su `User-Agent` y su `Referer`.
 
 Si una canción falla igualmente, `PlayerEngine` limpia la caché, cambia de cliente y lo intenta una
 vez más antes de mostrar el error. No hay descargas ni caché de audio: solo la URL durante veinte
 minutos.
 
-Un aviso que ahorra diagnósticos: si el audio no arranca, el reproductor lo dice a los ~15 s y
+Un aviso que ahorra diagnósticos: si el audio no arranca, el reproductor lo dice a los ~12 s y
 menciona el interruptor de silencio. Y en **Ajustes → Diagnostics** hay un **Test streaming** que
-enseña, línea a línea, qué contestó el `player`, qué devolvió la URL y si `AVFoundation` abrió el
-archivo; es lo que hay que copiar cuando algo no suena.
+enseña, línea a línea, qué contestó el `player`, qué devolvió la URL, si `AVFoundation` abrió el
+archivo y si el reloj avanza —con el estado del buffer y, si no arranca, la misma canción desde
+disco como control—; es lo que hay que copiar cuando algo no suena.
 
 Límites honestos: los ids que no son música (o vídeos con restricción de edad/región) pueden
 contestar `UNPLAYABLE` o `LOGIN_REQUIRED`; ahí la app dice qué cliente falló y por qué, y queda el

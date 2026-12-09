@@ -1,4 +1,3 @@
-import AVFoundation
 import Foundation
 
 /// What the player needs to start a track: a URL plus the headers it has to
@@ -6,28 +5,6 @@ import Foundation
 struct PlaybackSource {
     var url: URL
     var headers: [String: String]
-}
-
-extension AVURLAsset {
-    /// An asset that fetches like the InnerTube client that asked for the URL.
-    ///
-    /// `AVPlayerItem(url:)` requests as `AppleCoreMedia`, which is not what
-    /// Google handed the stream to. iOS 16 has an official key for the agent;
-    /// the `Referer` still needs the long-standing options key, used by every
-    /// media player that talks to a signed URL.
-    static func tuned(for source: PlaybackSource) -> AVURLAsset {
-        var options: [String: Any] = [:]
-        if let userAgent = source.headers["User-Agent"] {
-            options[AVURLAssetHTTPUserAgentKey] = userAgent
-        }
-        var extra = source.headers
-        extra.removeValue(forKey: "User-Agent")
-        if !extra.isEmpty {
-            options["AVURLAssetHTTPHeaderFieldsKey"] = extra
-        }
-        guard !options.isEmpty else { return AVURLAsset(url: source.url) }
-        return AVURLAsset(url: source.url, options: options)
-    }
 }
 
 /// Resolves a playable URL for a track.
@@ -90,6 +67,60 @@ final class StreamResolver {
 
     func clearCache() {
         cache.removeAll()
+    }
+
+    // MARK: - Downloading
+
+    /// Fetches the whole track into the caches folder and returns the file.
+    ///
+    /// Not used for playback: the player streams through `StreamResourceLoader`.
+    /// It is the control experiment of the diagnostics screen — if a file on
+    /// disk plays and the stream does not, the container and the codec are fine
+    /// and the transfer is what fails. Files are reused for twenty minutes, the
+    /// same as the URLs.
+    func download(_ source: PlaybackSource, songID: String) async throws -> URL {
+        let directory = try streamsDirectory()
+        let target = directory.appendingPathComponent("\(safeName(songID)).m4a")
+        if let size = fileSize(at: target),
+           let modified = try? FileManager.default.attributesOfItem(atPath: target.path)[.modificationDate] as? Date,
+           Date().timeIntervalSince(modified) < lifetime, size > 64 * 1024 {
+            return target
+        }
+
+        var request = URLRequest(url: source.url)
+        request.timeoutInterval = 90
+        for (key, value) in source.headers { request.setValue(value, forHTTPHeaderField: key) }
+
+        let (temporary, response) = try await URLSession.shared.download(for: request)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            throw InnerTubeError.noAudioStream("The audio download was refused (HTTP \(http.statusCode)).")
+        }
+        try? FileManager.default.removeItem(at: target)
+        try FileManager.default.moveItem(at: temporary, to: target)
+        return target
+    }
+
+    private func streamsDirectory() throws -> URL {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let directory = base.appendingPathComponent("Streams", isDirectory: true)
+        if !FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        return directory
+    }
+
+    private func fileSize(at url: URL) -> Int? {
+        guard let number = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber else {
+            return nil
+        }
+        return number.intValue
+    }
+
+    /// Video ids are safe as file names, but a proxy id may not be.
+    private func safeName(_ id: String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let cleaned = String(id.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        return cleaned.isEmpty ? "track" : cleaned
     }
 
     /// AVFoundation plays AAC in MP4 reliably and does not decode Opus in WebM,

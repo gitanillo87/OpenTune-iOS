@@ -52,7 +52,11 @@ final class PlayerEngine: ObservableObject {
     init(settings: SettingsStore, library: LibraryStore) {
         self.settings = settings
         self.library = library
-        player.automaticallyWaitsToMinimizeStalling = true
+        // AVPlayer's own rule is to sit and buffer until it is comfortable, and
+        // with a signed CDN URL it can decide it is never comfortable: the item
+        // is ready, the duration is right, the clock never moves. Off, play()
+        // starts as soon as there is audio to play.
+        player.automaticallyWaitsToMinimizeStalling = false
         configureAudioSession()
         registerObservers()
         registerRemoteCommands()
@@ -308,22 +312,20 @@ final class PlayerEngine: ObservableObject {
 
     // MARK: - Recovering a dead stream
 
-    /// Builds the item with the headers of the client that asked for the URL.
+    /// Builds the item through the loader, so the bytes are fetched by the
+    /// client that already gets a `206` from YouTube instead of by AVPlayer.
     private func makeItem(from source: PlaybackSource) -> AVPlayerItem {
-        let item = AVPlayerItem(asset: AVURLAsset.tuned(for: source))
-        item.preferredForwardBufferDuration = 8
-        return item
+        AVPlayerItem(asset: StreamResourceLoader.shared.asset(for: source))
     }
 
-    /// A stream that never starts used to look exactly like a paused player.
-    /// After a few seconds of "playing" with the time still at zero, the reason
-    /// is reported — including the silent switch, which mutes the app when the
-    /// audio category was never applied.
+    /// A stream that never starts looks exactly like a paused player, and there
+    /// is no debugger on the phone. After twelve seconds of "playing" with the
+    /// clock at zero, it says why instead of sitting there.
     private func startWatchdog(for song: Song) {
         watchdogTask?.cancel()
         watchdogTask = Task { [weak self] in
             for attempt in 0..<3 {
-                try? await Task.sleep(nanoseconds: attempt == 0 ? 5_000_000_000 : 6_000_000_000)
+                try? await Task.sleep(nanoseconds: 4_000_000_000)
                 guard let self, !Task.isCancelled else { return }
                 guard self.current?.id == song.id, self.isPlaying else { return }
                 let started = self.player.timeControlStatus == .playing

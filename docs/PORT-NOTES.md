@@ -64,19 +64,39 @@ cosas distintas se sumaban:
    categoría por defecto, que **respeta el interruptor de silencio**. Ahora es `.playback` a secas y se
    reactiva justo antes de `play()`.
 2. **`User-Agent` del stream.** Google firma la URL para el cliente que la pidió. `AVPlayerItem(url:)`
-   descarga como `AppleCoreMedia`; ahora el asset se crea con `AVURLAssetHTTPUserAgentKey` oficial
-   (iOS 16+) y el `Referer`/`Origin` por `AVURLAssetHTTPHeaderFieldsKey`.
+   descarga como `AppleCoreMedia`; el asset se creó con `AVURLAssetHTTPUserAgentKey` oficial (iOS 16+)
+   y el `Referer`/`Origin` por `AVURLAssetHTTPHeaderFieldsKey` (paso sustituido luego, ver abajo).
 3. **Firma atada a la IP.** La URL lleva `ip=`; si el `player` se pidió por IPv6 y el audio se descarga
    por IPv4 (o hay CGNAT), Google contesta 403. `StreamResolver` hace un `GET` con `Range: bytes=0-0`
    antes de entregar la URL y, si no es 2xx, rota al siguiente cliente (`InnerTube.rotatePlayerClient`).
 
 Un cuarto fallo, mudo por diseño: si el ítem nunca arranca no llega `AVPlayerItemDidPlayToEndTime`.
-`PlayerEngine` vigila a los 5/11/17 s y escribe la razón (incluido el interruptor de silencio) en vez
-de dejar el reproductor parado sin explicación.
+`PlayerEngine` vigila y escribe la razón (incluido el interruptor de silencio) en vez de dejar el
+reproductor parado sin explicación.
 
-Ajustes → **Diagnostics → Test streaming** recorre los cinco pasos (player, resolución, `GET`,
-`AVPlayerItem.status`, avance real del reloj) y deja el resultado en pantalla para copiarlo: es la única
-forma de depurar en un dispositivo al que no se puede enchufar un depurador.
+### El que quedaba: `readyToPlay` y el reloj a cero
+
+Con lo anterior, el diagnóstico del teléfono decía: `player` OK, URL OK (206), ítem `ready` con la
+duración correcta y **el reloj sin moverse**. Es decir, AVFoundation leía la cabecera del MP4 y no
+consumía el resto. Eso no es YouTube: es el cliente HTTP de AVPlayer contra `googlevideo`, que no se
+puede configurar ni instrumentar.
+
+La salida es darle al reproductor un esquema que no pueda descargar él (`opentune-stream://`) y
+atender cada rango en `StreamResourceLoader` con `URLSession`, que es el cliente que sí recibe `206`.
+El reproductor pide rangos mientras suena y cada uno se reenvía al vuelo con
+`URLSession.bytes(for:)`: sigue siendo streaming, sin copia previa, con un búfer de 16 KB, y con el
+`User-Agent`/`Referer` del cliente que firmó la URL. Además desaparece `AVURLAssetHTTPHeaderFieldsKey`,
+que no es API pública. `automaticallyWaitsToMinimizeStalling` pasa a `false`: con una URL firmada,
+AVPlayer puede decidir que nunca hay búfer suficiente y no arrancar jamás.
+
+El diagnóstico ahora imprime `timeControlStatus`, `reasonForWaitingToPlay`, segundos en búfer,
+`isPlaybackLikelyToKeepUp` e `isPlaybackBufferEmpty`, y si no arranca **reproduce la misma canción
+desde disco** como control: así se distingue "el transporte falla" de "el audio no vale".
+
+Ajustes → **Diagnostics → Test streaming** recorre los pasos (player, resolución, `GET`, asset del
+loader, `AVPlayerItem.status`, avance real del reloj y control desde disco) y deja el resultado en
+pantalla para copiarlo: es la única forma de depurar en un dispositivo al que no se puede enchufar un
+depurador.
 
 ## Pendiente
 
