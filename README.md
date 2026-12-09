@@ -148,8 +148,11 @@ porque repetir la petición solo empeora el bloqueo. Salidas, en orden:
 1. **Otra red**: datos móviles en lugar del Wi-Fi (o al contrario). Es lo más rápido y confirma que el
    bloqueo es de la IP.
 2. **Tus cookies**: Ajustes → Streams acepta tanto el valor de la cabecera `Cookie` como un
-   `cookies.txt` exportado del navegador; de este se quedan solo los pares `name=value` de
-   `youtube.com`/`google.com`. Con sesión iniciada, YouTube deja de pedir la confirmación.
+   `cookies.txt` exportado del navegador. Del `cookies.txt` se conservan los pares `name=value` de
+   `youtube.com`/`google.com`, **incluidas las líneas `#HttpOnly_`**, que son justo donde vienen
+   `SAPISID` y `__Secure-3PSID`. Con esas cookies la app calcula además la cabecera
+   `Authorization: SAPISIDHASH …` (sin ella YouTube ignora la sesión), y añade `WEB_REMIX` como último
+   cliente, que es el que usa el cliente oficial de Android cuando hay sesión.
 3. **Esperar**: el bloqueo se levanta solo en unas horas.
 
 ## Cómo está montado

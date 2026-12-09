@@ -23,6 +23,11 @@ final class PlaybackCheck: ObservableObject {
         let target = song ?? sample
         add("Track: \(target.title) [\(target.id)]")
         add("Quality: \(settings.quality.label) · cookies: \(settings.cookies.isEmpty ? "none" : "set") · proxy: \(settings.streamProxy.isEmpty ? "none" : "set")")
+        if !settings.cookies.isEmpty {
+            let header = settings.cookieHeader
+            let sapisid = InnerTube.sapisidAuthorization(cookies: header, origin: "https://www.youtube.com")
+            add("cookies: \(header.count) char header · SAPISID \(header.contains("SAPISID=") ? "present" : "missing") · signed-in header \(sapisid == nil ? "not built" : "built")")
+        }
         if target.localPath != nil {
             add("This track is an imported file; the network steps below use the sample id.")
         }

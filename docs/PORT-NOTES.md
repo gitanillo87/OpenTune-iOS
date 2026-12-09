@@ -110,7 +110,16 @@ la app:
 - **Deja de pedir durante dos minutos** (`StreamResolver.refusalUntil`), porque reintentar alarga el
   bloqueo. Antes, un reintento por canción multiplicaba las peticiones por nueve.
 - Envía las cookies a **todos** los clientes, no solo a los de música, y acepta un `cookies.txt` de
-  navegador además de la cabecera `Cookie` (`AppSettings.cookieHeader`).
+  navegador además de la cabecera `Cookie` (`AppSettings.cookieHeader`). Las líneas `#HttpOnly_` se
+  conservan: ahí están `SAPISID` y `__Secure-3PSID`, sin las que no hay sesión.
+- Con `SAPISID` calcula `Authorization: SAPISIDHASH <ts>_<sha1>` (`InnerTube.sapisidAuthorization`,
+  `Insecure.SHA1` de CryptoKit). Una cabecera `Cookie` sola no autentica `youtubei`: sin el hash
+  YouTube sigue tratando la petición como anónima.
+- Añade `WEB_REMIX` al final de la lista de clientes, solo cuando hay cookies: es el que usa el cliente
+  oficial con sesión. Va al final porque el reproductor web suele devolver URLs cifradas
+  (`signatureCipher`), que aquí no se pueden descifrar.
+- El diagnóstico imprime si el `cookies.txt` pegado contiene `SAPISID` y si el hash se pudo construir,
+  para no confundir «cookies mal exportadas» con «YouTube las rechaza».
 
 ## Pendiente
 

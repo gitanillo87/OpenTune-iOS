@@ -33,6 +33,10 @@ struct AppSettings: Codable, Equatable {
     /// Browser extensions export the Netscape format, one tab-separated line per
     /// cookie. Sent as a header that whole file is invalid, so the lines that
     /// belong to Google are turned into `name=value` pairs and the rest dropped.
+    ///
+    /// `#HttpOnly_.youtube.com` lines are the session cookies that matter
+    /// (`SAPISID`, `__Secure-3PSID`) and must be kept: dropping every line that
+    /// starts with `#` throws away exactly what makes YouTube stop asking.
     var cookieHeader: String {
         let raw = cookies.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return "" }
@@ -40,8 +44,13 @@ struct AppSettings: Codable, Equatable {
 
         var pairs: [String] = []
         for line in raw.split(whereSeparator: { $0.isNewline }) {
-            let text = String(line).replacingOccurrences(of: "\r", with: "")
-            if text.isEmpty || text.hasPrefix("#") { continue }
+            var text = String(line).replacingOccurrences(of: "\r", with: "")
+            if text.hasPrefix("#HttpOnly_") {
+                text.removeFirst("#HttpOnly_".count)
+            } else if text.hasPrefix("#") {
+                continue
+            }
+            if text.isEmpty { continue }
             let fields = text.split(separator: "\t", omittingEmptySubsequences: false)
             guard fields.count >= 7 else { continue }
             let domain = fields[0].lowercased()

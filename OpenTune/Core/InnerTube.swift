@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct InnerTubeConfig {
     var hl: String = "en"
@@ -258,6 +259,21 @@ final class InnerTube {
             ],
             sendsCookies: true
         ),
+        // Last: with a session it is the client the Android app uses, but the web
+        // player often answers with ciphered URLs, so it only helps when the
+        // mobile clients are refused.
+        PlayerClient(
+            name: "WEB_REMIX",
+            number: "67",
+            version: clientVersion,
+            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            host: "music.youtube.com",
+            context: [
+                "clientName": "WEB_REMIX",
+                "clientVersion": clientVersion,
+            ],
+            sendsCookies: true
+        ),
     ]
 
     /// Asks the player endpoint for playable audio, trying each client until
@@ -289,7 +305,11 @@ final class InnerTube {
             It is a check on your internet address, not on the track. Two ways out: paste your YouTube cookies in Settings → Streams, or try another network (mobile data or a VPN). On its own it usually clears in a few hours.
             """
             if !config.cookies.isEmpty {
-                message += "\nThe cookies you pasted were sent and YouTube still refused them."
+                if Self.sapisidAuthorization(cookies: config.cookies, origin: "https://www.youtube.com") == nil {
+                    message += "\nThe cookies you pasted have no SAPISID, so YouTube cannot tell they are a session. Export them again from a browser where you are signed in."
+                } else {
+                    message += "\nThe cookies you pasted were sent and YouTube still refused them."
+                }
             } else if refusals.count > 1 {
                 message += "\nEvery client it tried was refused:"
             }
@@ -304,6 +324,26 @@ final class InnerTube {
     /// retry is not a second try at the same refused URL.
     func rotatePlayerClient() {
         playerClientOffset = (playerClientOffset + 1) % Self.playerClients.count
+    }
+
+    /// `Authorization: SAPISIDHASH <unix>_<sha1("<unix> <SAPISID> <origin>")>`
+    ///
+    /// Sending `Cookie` alone does not sign in: YouTube checks this hash before
+    /// it stops asking "Sign in to confirm you're not a bot". It is derived from
+    /// the `SAPISID` cookie only, which every logged-in browser has.
+    static func sapisidAuthorization(cookies: String, origin: String) -> String? {
+        var value: String?
+        for pair in cookies.split(separator: ";") {
+            let text = pair.trimmingCharacters(in: .whitespaces)
+            guard text.hasPrefix("SAPISID=") else { continue }
+            value = String(text.dropFirst("SAPISID=".count))
+            break
+        }
+        guard let sapisid = value, !sapisid.isEmpty else { return nil }
+        let timestamp = String(Int(Date().timeIntervalSince1970))
+        let digest = Insecure.SHA1.hash(data: Data("\(timestamp) \(sapisid) \(origin)".utf8))
+        let hex = digest.map { String(format: "%02x", $0) }.joined()
+        return "SAPISIDHASH \(timestamp)_\(hex)"
     }
 
     private func playerStreams(videoId: String, client: PlayerClient) async throws -> [AudioStream] {
@@ -328,6 +368,13 @@ final class InnerTube {
         request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         if !config.cookies.isEmpty {
             request.setValue(config.cookies, forHTTPHeaderField: "Cookie")
+            // A cookie header alone is not a session: `youtubei` wants the hash
+            // of `SAPISID` before it treats the request as signed in.
+            if let authorization = Self.sapisidAuthorization(cookies: config.cookies,
+                                                             origin: "https://\(client.host)") {
+                request.setValue(authorization, forHTTPHeaderField: "Authorization")
+                request.setValue("https://\(client.host)", forHTTPHeaderField: "X-Origin")
+            }
         }
 
         let playbackContext: [String: Any] = [
