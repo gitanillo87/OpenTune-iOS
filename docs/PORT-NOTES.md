@@ -54,6 +54,30 @@ Con `curl`/Python, mismos parámetros que usa la app:
 - Por eso `InnerTube.audioStreams` prueba IOS → ANDROID → ANDROID_VR y deja los clientes de música
   para cuando hay cookies. `StreamResolver` descarta Opus/WebM y se queda con AAC en MP4.
 
+## Fallos que solo aparecen en el teléfono (2026-12-09)
+
+La primera compilación verde reproducía sin sonido en un iPhone real, con el botón parpadeando. Tres
+cosas distintas se sumaban:
+
+1. **Categoría de audio.** Se pedía `.playback` con `policy: .longFormAudio` y `try?`, y esa política
+   el sistema la rechaza en rutas que no la soportan; el error se descartaba y la app se quedaba en la
+   categoría por defecto, que **respeta el interruptor de silencio**. Ahora es `.playback` a secas y se
+   reactiva justo antes de `play()`.
+2. **`User-Agent` del stream.** Google firma la URL para el cliente que la pidió. `AVPlayerItem(url:)`
+   descarga como `AppleCoreMedia`; ahora el asset se crea con `AVURLAssetHTTPUserAgentKey` oficial
+   (iOS 16+) y el `Referer`/`Origin` por `AVURLAssetHTTPHeaderFieldsKey`.
+3. **Firma atada a la IP.** La URL lleva `ip=`; si el `player` se pidió por IPv6 y el audio se descarga
+   por IPv4 (o hay CGNAT), Google contesta 403. `StreamResolver` hace un `GET` con `Range: bytes=0-0`
+   antes de entregar la URL y, si no es 2xx, rota al siguiente cliente (`InnerTube.rotatePlayerClient`).
+
+Un cuarto fallo, mudo por diseño: si el ítem nunca arranca no llega `AVPlayerItemDidPlayToEndTime`.
+`PlayerEngine` vigila a los 5/11/17 s y escribe la razón (incluido el interruptor de silencio) en vez
+de dejar el reproductor parado sin explicación.
+
+Ajustes → **Diagnostics → Test streaming** recorre los cinco pasos (player, resolución, `GET`,
+`AVPlayerItem.status`, avance real del reloj) y deja el resultado en pantalla para copiarlo: es la única
+forma de depurar en un dispositivo al que no se puede enchufar un depurador.
+
 ## Pendiente
 
 - Login con el flujo de dispositivo de Google (cookies automáticas).

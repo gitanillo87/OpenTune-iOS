@@ -37,6 +37,8 @@ final class InnerTube {
     private let session: URLSession
     private let baseURL = URL(string: "https://music.youtube.com/youtubei/v1/")!
     var config = InnerTubeConfig()
+    /// Which player client the next `audioStreams` call starts with.
+    private var playerClientOffset = 0
 
     private init() {
         let configuration = URLSessionConfiguration.default
@@ -264,7 +266,8 @@ final class InnerTube {
     func audioStreams(videoId: String) async throws -> [AudioStream] {
         var refusals: [String] = []
 
-        for client in Self.playerClients {
+        for step in 0..<Self.playerClients.count {
+            let client = Self.playerClients[(step + playerClientOffset) % Self.playerClients.count]
             if client.sendsCookies && config.cookies.isEmpty { continue }
             do {
                 let streams = try await playerStreams(videoId: videoId, client: client)
@@ -280,6 +283,12 @@ final class InnerTube {
             message += "\n" + refusals.joined(separator: "\n")
         }
         throw InnerTubeError.noAudioStream(message)
+    }
+
+    /// Makes the next `audioStreams` call start with a different client, so a
+    /// retry is not a second try at the same refused URL.
+    func rotatePlayerClient() {
+        playerClientOffset = (playerClientOffset + 1) % Self.playerClients.count
     }
 
     private func playerStreams(videoId: String, client: PlayerClient) async throws -> [AudioStream] {
@@ -329,10 +338,10 @@ final class InnerTube {
             throw InnerTubeError.noAudioStream(reason)
         }
 
-        return Self.parseStreams(from: json)
+        return Self.parseStreams(from: json, client: client)
     }
 
-    private static func parseStreams(from json: JSONValue) -> [AudioStream] {
+    private static func parseStreams(from json: JSONValue, client: PlayerClient) -> [AudioStream] {
         let adaptive = json["streamingData"]?["adaptiveFormats"]?.arrayValue ?? []
         let muxed = json["streamingData"]?["formats"]?.arrayValue ?? []
         let candidates = (adaptive + muxed).filter { node in
@@ -346,7 +355,9 @@ final class InnerTube {
                 url: url,
                 mimeType: node["mimeType"]?.stringValue ?? "audio/mp4",
                 bitrate: node["bitrate"]?.intValue ?? 0,
-                quality: node["audioQuality"]?.stringValue ?? ""
+                quality: node["audioQuality"]?.stringValue ?? "",
+                userAgent: client.userAgent,
+                referer: "https://\(client.host)/"
             )
         }
         return streams.sorted { $0.bitrate > $1.bitrate }

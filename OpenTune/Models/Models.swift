@@ -158,4 +158,9 @@ struct AudioStream: Hashable {
     var mimeType: String
     var bitrate: Int
     var quality: String
+    /// Headers of the InnerTube client that produced `url`. The media request
+    /// has to look like the one that asked for the stream, and `AVURLAsset`
+    /// sends `AppleCoreMedia` on its own unless these are passed along.
+    var userAgent: String = ""
+    var referer: String = ""
 }

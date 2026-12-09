@@ -44,6 +44,7 @@ final class PlayerEngine: ObservableObject {
     private var radioLoading = false
     private var lastAutomaticTrackId: String?
     private var itemObservation: NSKeyValueObservation?
+    private var watchdogTask: Task<Void, Never>?
     /// Tracks whose stream URL has already been re-resolved once, so a broken
     /// track fails instead of retrying for ever.
     private var retriedStreams: Set<String> = []
@@ -117,17 +118,24 @@ final class PlayerEngine: ObservableObject {
     }
 
     func resume() {
-        guard current != nil else { return }
+        guard let song = current else { return }
         if player.currentItem == nil {
             loadCurrent(autoplay: true)
             return
         }
+        if player.currentItem?.status == .failed {
+            streamFailed(player.currentItem?.error?.localizedDescription)
+            return
+        }
+        activateAudioSession()
         player.play()
         isPlaying = true
+        startWatchdog(for: song)
         updateNowPlaying()
     }
 
     func pause() {
+        watchdogTask?.cancel()
         player.pause()
         isPlaying = false
         updateNowPlaying()
@@ -236,6 +244,7 @@ final class PlayerEngine: ObservableObject {
 
     func stop() {
         loadTask?.cancel()
+        watchdogTask?.cancel()
         itemObservation?.invalidate()
         itemObservation = nil
         player.pause()
@@ -270,18 +279,19 @@ final class PlayerEngine: ObservableObject {
         loadTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let url = try await StreamResolver.shared.resolve(song, settings: self.settings.settings)
+                let source = try await StreamResolver.shared.resolve(song, settings: self.settings.settings)
                 if Task.isCancelled { return }
                 if self.current?.id != song.id { return }
 
-                let item = AVPlayerItem(url: url)
-                item.preferredForwardBufferDuration = 5
+                let item = self.makeItem(from: source)
                 self.observeItem(item)
                 self.player.replaceCurrentItem(with: item)
                 self.isBuffering = false
                 if autoplay {
+                    self.activateAudioSession()
                     self.player.play()
                     self.isPlaying = true
+                    self.startWatchdog(for: song)
                 }
                 self.retriedStreams.remove(song.id)
                 self.updateNowPlaying()
@@ -298,6 +308,36 @@ final class PlayerEngine: ObservableObject {
 
     // MARK: - Recovering a dead stream
 
+    /// Builds the item with the headers of the client that asked for the URL.
+    private func makeItem(from source: PlaybackSource) -> AVPlayerItem {
+        let item = AVPlayerItem(asset: AVURLAsset.tuned(for: source))
+        item.preferredForwardBufferDuration = 8
+        return item
+    }
+
+    /// A stream that never starts used to look exactly like a paused player.
+    /// After a few seconds of "playing" with the time still at zero, the reason
+    /// is reported — including the silent switch, which mutes the app when the
+    /// audio category was never applied.
+    private func startWatchdog(for song: Song) {
+        watchdogTask?.cancel()
+        watchdogTask = Task { [weak self] in
+            for attempt in 0..<3 {
+                try? await Task.sleep(nanoseconds: attempt == 0 ? 5_000_000_000 : 6_000_000_000)
+                guard let self, !Task.isCancelled else { return }
+                guard self.current?.id == song.id, self.isPlaying else { return }
+                let started = self.player.timeControlStatus == .playing
+                    && self.player.currentTime().seconds > 0.2
+                if started { return }
+                if attempt < 2 { continue }
+                let waiting = self.player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
+                self.isPlaying = false
+                self.errorMessage = self.player.currentItem?.error?.localizedDescription
+                    ?? "The audio never started (waiting for: \(waiting)). If the ring/silent switch is on, turn it off and try again."
+            }
+        }
+    }
+
     /// Watches the item: an expired or refused stream URL fails here, before any
     /// audio plays, and the end-of-item notification never fires.
     private func observeItem(_ item: AVPlayerItem) {
@@ -309,8 +349,10 @@ final class PlayerEngine: ObservableObject {
     }
 
     /// YouTube stream URLs are signed and expire. One silent re-resolve keeps a
-    /// track playing; a second failure is reported instead of looping.
+    /// track playing; a second failure is reported instead of looping. The retry
+    /// asks a different client, so it is not the same refused URL again.
     private func streamFailed(_ reason: String?) {
+        watchdogTask?.cancel()
         guard let song = current, song.localPath == nil,
               !retriedStreams.contains(song.id) else {
             isPlaying = false
@@ -319,6 +361,7 @@ final class PlayerEngine: ObservableObject {
         }
         retriedStreams.insert(song.id)
         StreamResolver.shared.clearCache()
+        InnerTube.shared.rotatePlayerClient()
         errorMessage = nil
         load(index: index, autoplay: true)
     }
@@ -393,11 +436,23 @@ final class PlayerEngine: ObservableObject {
 
     // MARK: - Audio session, remote commands, notifications
 
+    /// The category used to be requested with the `.longFormAudio` policy, which
+    /// the system refuses on routes that cannot carry it; `try?` swallowed the
+    /// error and the app stayed on the default category, where the ring/silent
+    /// switch mutes playback. Plain `.playback` ignores that switch.
     private func configureAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
-        try? session.setActive(true)
+        activateAudioSession()
         UIApplication.shared.beginReceivingRemoteControlEvents()
+    }
+
+    private func activateAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.playback, mode: .default)
+        } catch {
+            try? session.setCategory(.playback, mode: .default, options: [.duckOthers])
+        }
+        try? session.setActive(true)
     }
 
     private func registerRemoteCommands() {
