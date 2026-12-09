@@ -32,6 +32,7 @@ struct RootView: View {
 
                 NavigationStack {
                     LibraryView()
+                        .mediaDestinations()
                 }
                 .tabItem { Label("Library", systemImage: "books.vertical.fill") }
                 .tag(3)
