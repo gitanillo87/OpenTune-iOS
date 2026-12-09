@@ -98,8 +98,8 @@ El audio sale del endpoint `player` de YouTube. El cliente importa mucho: `WEB_R
 y `ANDROID_MUSIC` contestan `LOGIN_REQUIRED` ("Please sign in") de forma anónima, pero los clientes
 móviles **IOS** (`X-YouTube-Client-Name: 5`), **ANDROID** (`3`) y **ANDROID_VR** (`28`) devuelven
 las URLs directas del audio, sin `signatureCipher` y sin el parámetro `n` de limitación.
-Medido en diciembre de 2026: 27–30 formatos por petición, con AAC `itag 140` (~130 kbps) que
-`AVPlayer` reproduce sin más.
+Medido en diciembre de 2026: 27–30 formatos por petición, con AAC `itag 140` (~130 kbps), que es
+el formato que AVFoundation decodifica.
 
 `StreamResolver` prueba esos clientes en orden (y los de música solo si hay cookies) y se queda con
 la mejor pista **AAC en MP4**: AVFoundation no decodifica Opus en WebM, así que las pistas `251`,
