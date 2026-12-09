@@ -27,6 +27,35 @@ struct AppSettings: Codable, Equatable {
     var streamProxy: String = ""
     var autoplayRadio: Bool = true
     var crossfade: Bool = false
+    /// Ask an Invidious instance for the track when YouTube refuses this network.
+    var relayEnabled: Bool = true
+    /// Extra instances for the relay, comma or newline separated.
+    var relayInstances: String = ""
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case hl, gl, accentHex, quality, cookies, streamProxy, autoplayRadio, crossfade
+        case relayEnabled, relayInstances
+    }
+
+    /// Decoded by hand so that adding a setting does not reset the saved ones.
+    /// The synthesised decoder throws on a missing key, the store then falls back
+    /// to `AppSettings()` and pasted cookies would be lost on every update.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let defaults = AppSettings()
+        hl = try container.decodeIfPresent(String.self, forKey: .hl) ?? defaults.hl
+        gl = try container.decodeIfPresent(String.self, forKey: .gl) ?? defaults.gl
+        accentHex = try container.decodeIfPresent(String.self, forKey: .accentHex) ?? defaults.accentHex
+        quality = try container.decodeIfPresent(AudioQuality.self, forKey: .quality) ?? defaults.quality
+        cookies = try container.decodeIfPresent(String.self, forKey: .cookies) ?? ""
+        streamProxy = try container.decodeIfPresent(String.self, forKey: .streamProxy) ?? ""
+        autoplayRadio = try container.decodeIfPresent(Bool.self, forKey: .autoplayRadio) ?? defaults.autoplayRadio
+        crossfade = try container.decodeIfPresent(Bool.self, forKey: .crossfade) ?? defaults.crossfade
+        relayEnabled = try container.decodeIfPresent(Bool.self, forKey: .relayEnabled) ?? true
+        relayInstances = try container.decodeIfPresent(String.self, forKey: .relayInstances) ?? ""
+    }
 
     /// The `Cookie` header value, from either a header or a `cookies.txt` export.
     ///

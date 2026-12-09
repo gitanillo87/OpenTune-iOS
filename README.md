@@ -142,25 +142,34 @@ resolvedor o las cookies.
 
 Si los tres clientes móviles contestan eso, YouTube está pidiendo iniciar sesión **desde tu dirección
 IP**, no por la canción. Suele aparecer en redes compartidas (CGNAT), tras muchas peticiones
-seguidas, o con VPN. La app lo dice así en el reproductor y deja de insistir durante dos minutos,
-porque repetir la petición solo empeora el bloqueo. Salidas, en orden:
+seguidas, o con VPN. Cambiar de red no siempre lo arregla, porque el control sigue a la conexión.
 
-1. **Otra red**: datos móviles en lugar del Wi-Fi (o al contrario). Es lo más rápido y confirma que el
-   bloqueo es de la IP.
+Desde la 0.1.6 la app no se queda ahí: si YouTube se niega, pide la misma canción a una instancia
+pública de **Invidious**. La instancia habla con YouTube desde su propia dirección y devuelve una URL
+de audio firmada; el teléfono sigue haciendo streaming de los bytes. Es un ajuste (Ajustes →
+Streams → **Relay**) y viene activado. La instancia ve qué vídeo se reproduce, así que se puede
+desactivar o sustituir por una propia. Medido en diciembre de 2026: los clientes de TV
+(`TVHTML5`, `TVHTML5_SIMPLY_EMBEDDED_PLAYER`) ya están retirados por YouTube y no sirven como salida.
+
+Salidas, en orden:
+
+1. **Relay** (activado por defecto): la extracción la hace una instancia, no tu IP.
 2. **Tus cookies**: Ajustes → Streams acepta tanto el valor de la cabecera `Cookie` como un
    `cookies.txt` exportado del navegador. Del `cookies.txt` se conservan los pares `name=value` de
    `youtube.com`/`google.com`, **incluidas las líneas `#HttpOnly_`**, que son justo donde vienen
    `SAPISID` y `__Secure-3PSID`. Con esas cookies la app calcula además la cabecera
-   `Authorization: SAPISIDHASH …` (sin ella YouTube ignora la sesión), y añade `WEB_REMIX` como último
-   cliente, que es el que usa el cliente oficial de Android cuando hay sesión.
-3. **Esperar**: el bloqueo se levanta solo en unas horas.
+   `Authorization: SAPISIDHASH …` para el cliente web (sin ella YouTube ignora la sesión), y añade
+   `WEB_REMIX` como último cliente, que es el que usa el cliente oficial de Android cuando hay sesión.
+3. **Otra red**: datos móviles en lugar del Wi-Fi (o al contrario).
+4. **Esperar**: el bloqueo se levanta solo en unas horas. La app deja de reintentar dos minutos, porque
+   insistir lo alarga.
 
 ## Cómo está montado
 
 ```
 OpenTune/
   App/        OpenTuneApp, AppState
-  Core/       JSONValue, InnerTube (cliente), Parser (renderers → modelos)
+  Core/       JSONValue, InnerTube (cliente), RelayResolver (Invidious), Parser (renderers → modelos)
   Models/     Song, MediaRef, Shelf, Page, SearchFilter
   Player/     PlayerEngine (AVPlayer, cola, now playing), StreamResolver
   Store/      SettingsStore, LibraryStore
@@ -175,6 +184,8 @@ scripts/      build-unsigned-ipa.sh (mismo .ipa que produce la CI)
   que la misma pantalla sirve para home, búsqueda, artista, álbum y playlist.
 - Las miniaturas se reescriben a `=w544-h544` para que se vean nítidas.
 - El audio elige siempre AAC en MP4 antes que Opus/WebM, que AVPlayer no reproduce bien.
+- Si YouTube se niega por IP (`Sign in to confirm you're not a bot`, también al cambiar de red), el
+  resolver pide la canción a una instancia de Invidious y hace streaming de la URL que devuelve.
 
 ## Limitaciones conocidas
 

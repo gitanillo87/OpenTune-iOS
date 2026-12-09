@@ -44,6 +44,18 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Try an instance when YouTube refuses", isOn: $settings.settings.relayEnabled)
+                    TextField("Extra instances, comma separated", text: $settings.settings.relayInstances)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                } header: {
+                    Text("Relay")
+                } footer: {
+                    Text("“Confirm you're not a bot” is asked of the address that requests the track, and it can follow you from one network to another. With this on, the app asks a public Invidious instance instead: the instance gets the audio URL from its own address and this device keeps streaming the bytes. It never downloads the song first. The instance can see which video is played, so turn it off if you would rather not; your own instance can be added above.")
+                }
+
+                Section {
                     HStack {
                         Text("Language")
                         Spacer()

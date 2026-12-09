@@ -52,7 +52,11 @@ final class PlaybackCheck: ObservableObject {
             return
         }
         let host = source.url.host ?? source.url.absoluteString
+        add("route: \(source.route.isEmpty ? "unknown" : source.route)")
         add("url: \(host)\(source.url.path)")
+        if !StreamResolver.shared.relayReport.isEmpty {
+            add("relay: " + StreamResolver.shared.relayReport.joined(separator: " · "))
+        }
         if let expire = URLComponents(url: source.url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "expire" })?.value,
            let seconds = Double(expire) {

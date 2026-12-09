@@ -121,6 +121,37 @@ la app:
 - El diagnóstico imprime si el `cookies.txt` pegado contiene `SAPISID` y si el hash se pudo construir,
   para no confundir «cookies mal exportadas» con «YouTube las rechaza».
 
+## El bloqueo sigue al cambiar de red (0.1.6)
+
+Que el aviso sobreviva a un cambio de Wi-Fi a datos móviles descarta la IP como única causa y deja el
+perfil del cliente. Medido el 2026-12-09 desde esta red con `youtubei/v1/player`:
+
+| Cliente | Respuesta |
+|---|---|
+| `IOS`, `ANDROID`, `ANDROID_VR` | `OK`, AAC `itag 139/140` con `url` directa |
+| `TVHTML5` | `UNPLAYABLE` — «The page needs to be reloaded» |
+| `TVHTML5_SIMPLY_EMBEDDED_PLAYER` | `ERROR` — «YouTube is no longer supported in this application or device» |
+| `WEB_EMBEDDED_PLAYER` | `ERROR` — «This video is unavailable» |
+| `WEB_REMIX` | `UNPLAYABLE` — «The page needs to be reloaded» (necesita `signatureTimestamp`) |
+
+Los clientes de TV ya no son una salida, así que la app usa otra ruta cuando los móviles se niegan:
+`RelayResolver` pregunta a una instancia de **Invidious** (`/api/v1/videos/{id}`), que extrae la URL
+desde su dirección. Comprobado con `yt.chocolatemoo53.com`: `itag 139`, `audio/mp4`, `GET` con `Range`
+→ `206`, y el `googlevideo` devuelto responde desde otra IP, así que el teléfono puede pedir los bytes
+directamente. Si una URL estuviera atada a la IP de la instancia, se usa su
+`/latest_version?id=…&itag=…&local=true`, que sí proxya.
+
+Detalles de la implementación:
+
+- Cuatro instancias se preguntan a la vez y gana la primera que responde con audio reproducible; cada
+  una tiene 12 s. Antes de aceptar una URL se pide un byte con `Range`, igual que hace el reproductor.
+- El relay es un **ajuste** (`relayEnabled`, activado por defecto) y acepta instancias propias
+  (`relayInstances`). La instancia conoce el id del vídeo: queda dicho en la pantalla y en el README.
+- Solo se usa cuando YouTube se niega; con YouTube respondiendo, la ruta es la directa de siempre.
+- Sigue siendo streaming: no se descarga la canción, se piden rangos como antes.
+- `AppSettings` ahora se decodifica campo a campo (`decodeIfPresent`): con el `Codable` sintetizado,
+  añadir un ajuste hacía fallar la decodificación y se perdían las cookies pegadas al actualizar.
+
 ## Pendiente
 
 - Login con el flujo de dispositivo de Google (cookies automáticas).

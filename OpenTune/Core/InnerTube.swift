@@ -328,9 +328,9 @@ final class InnerTube {
 
     /// `Authorization: SAPISIDHASH <unix>_<sha1("<unix> <SAPISID> <origin>")>`
     ///
-    /// Sending `Cookie` alone does not sign in: YouTube checks this hash before
-    /// it stops asking "Sign in to confirm you're not a bot". It is derived from
-    /// the `SAPISID` cookie only, which every logged-in browser has.
+    /// Only the web players check this hash: a `Cookie` header alone does not
+    /// sign them in. The mobile clients do not use it, and sending it there can
+    /// be answered with a 400, so it is added for `music.youtube.com` only.
     static func sapisidAuthorization(cookies: String, origin: String) -> String? {
         var value: String?
         for pair in cookies.split(separator: ";") {
@@ -368,10 +368,11 @@ final class InnerTube {
         request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         if !config.cookies.isEmpty {
             request.setValue(config.cookies, forHTTPHeaderField: "Cookie")
-            // A cookie header alone is not a session: `youtubei` wants the hash
-            // of `SAPISID` before it treats the request as signed in.
-            if let authorization = Self.sapisidAuthorization(cookies: config.cookies,
-                                                             origin: "https://\(client.host)") {
+            // Only the web player verifies this hash. The mobile clients do not,
+            // and some answer a 400 when they see it.
+            if client.host == "music.youtube.com",
+               let authorization = Self.sapisidAuthorization(cookies: config.cookies,
+                                                            origin: "https://\(client.host)") {
                 request.setValue(authorization, forHTTPHeaderField: "Authorization")
                 request.setValue("https://\(client.host)", forHTTPHeaderField: "X-Origin")
             }

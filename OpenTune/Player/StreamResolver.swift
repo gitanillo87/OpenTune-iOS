@@ -1,10 +1,13 @@
 import Foundation
 
 /// What the player needs to start a track: a URL plus the headers it has to
-/// send with it.
-struct PlaybackSource {
+/// send with it, and where it came from.
+struct PlaybackSource: Sendable {
     var url: URL
     var headers: [String: String]
+    /// Where the URL came from, for the diagnostics screen: `youtube`, an
+    /// imported file, a resolver, or `relay <host>`.
+    var route: String = ""
 }
 
 /// Resolves a playable URL for a track.
@@ -23,21 +26,22 @@ final class StreamResolver {
 
     private var cache: [String: (source: PlaybackSource, expires: Date)] = [:]
     private let lifetime: TimeInterval = 20 * 60
-    /// The bot check is aimed at the network address, so asking again right away
-    /// only makes it worse. Until this passes, the same answer is repeated
-    /// without a request.
+    /// When both routes have refused, the same answer is repeated for a while
+    /// instead of asking again: retrying is what makes the bot check last longer.
     private var refusalUntil: Date?
     private var refusalMessage = ""
+    /// What the last relay attempt answered, for the diagnostics screen.
+    private(set) var relayReport: [String] = []
 
     func resolve(_ song: Song, settings: AppSettings) async throws -> PlaybackSource {
         if let local = LibraryStore.localURL(for: song) {
             guard FileManager.default.fileExists(atPath: local.path) else {
                 throw InnerTubeError.noAudioStream("The imported file is no longer on this device.")
             }
-            return PlaybackSource(url: local, headers: [:])
+            return PlaybackSource(url: local, headers: [:], route: "imported file")
         }
         if let templated = proxyURL(for: song, template: settings.streamProxy) {
-            return PlaybackSource(url: templated, headers: [:])
+            return PlaybackSource(url: templated, headers: [:], route: "your resolver")
         }
         if let hit = cache[song.id], hit.expires > Date() {
             return hit.source
@@ -46,45 +50,92 @@ final class StreamResolver {
             throw InnerTubeError.noAudioStream(refusalMessage)
         }
 
-        // Google can hand over a URL that this network then refuses (HTTP 403:
-        // the signature is tied to the requesting address). Probing it first and
-        // moving to the next client beats letting AVPlayer fail with a message
-        // that blames the file.
-        var lastRefusal = ""
-        for _ in 0..<3 {
-            let streams: [AudioStream]
-            do {
-                streams = try await InnerTube.shared.audioStreams(videoId: song.id)
-            } catch {
-                if Self.isBotCheck(error) {
-                    refusalMessage = error.localizedDescription
-                    refusalUntil = Date().addingTimeInterval(120)
-                }
-                throw error
-            }
+        // 1. YouTube, with the clients that hand over direct URLs.
+        var failure: Error = InnerTubeError.noAudioStream("No stream was resolved.")
+        do {
+            let source = try await direct(song, settings: settings)
             refusalUntil = nil
-            guard let stream = choose(from: streams, quality: settings.quality) else {
-                throw InnerTubeError.noAudioStream(
-                    "YouTube only offered Opus/WebM audio for this track, which iOS cannot play."
+            relayReport = []
+            cache[song.id] = (source, Date().addingTimeInterval(lifetime))
+            return source
+        } catch {
+            failure = error
+        }
+
+        // 2. The same track asked for by someone else's server. Still streaming:
+        // the instance only hands over a media URL, the phone fetches the bytes.
+        guard settings.relayEnabled else {
+            throw InnerTubeError.noAudioStream(withRelayHint(failure))
+        }
+        let outcome = await RelayResolver.lookup(videoID: song.id,
+                                                 quality: settings.quality,
+                                                 custom: settings.relayInstances)
+        relayReport = outcome.attempts.map { "\($0.instance): \($0.reason)" }
+        if let resolved = outcome.source {
+            var source = resolved
+            source.route = "relay \(outcome.instance ?? "")"
+            refusalUntil = nil
+            cache[song.id] = (source, Date().addingTimeInterval(lifetime))
+            return source
+        }
+
+        refusalMessage = withRelayHint(failure)
+        refusalUntil = Date().addingTimeInterval(120)
+        throw InnerTubeError.noAudioStream(refusalMessage)
+    }
+
+    /// YouTube itself: the player endpoint, one client per try, checking that the
+    /// media host is reachable before the URL is handed to the player.
+    private func direct(_ song: Song, settings: AppSettings) async throws -> PlaybackSource {
+        var lastRefusal = "unknown"
+        var lastError: Error?
+
+        for _ in 0..<3 {
+            do {
+                let streams = try await InnerTube.shared.audioStreams(videoId: song.id)
+                guard let stream = choose(from: streams, quality: settings.quality) else {
+                    throw InnerTubeError.noAudioStream(
+                        "YouTube only offered Opus/WebM audio for this track, which iOS cannot play."
+                    )
+                }
+                let headers = streamHeaders(for: stream)
+                let probe = await reachability(of: stream.url, headers: headers)
+                if (200..<300).contains(probe.status) {
+                    return PlaybackSource(url: stream.url, headers: headers, route: "youtube")
+                }
+                lastRefusal = probe.failure ?? "HTTP \(probe.status)"
+                lastError = InnerTubeError.noAudioStream(
+                    "The audio host could not be fetched from this network (\(lastRefusal))."
                 )
+            } catch {
+                lastError = error
+                // The next client may answer differently, but a bot check is about
+                // the address: a different client will not get around it.
+                if Self.isBotCheck(error) { throw error }
             }
-            let headers = streamHeaders(for: stream)
-            let probe = await reachability(of: stream.url, headers: headers)
-            if (200..<300).contains(probe.status) {
-                let source = PlaybackSource(url: stream.url, headers: headers)
-                cache[song.id] = (source, Date().addingTimeInterval(lifetime))
-                return source
-            }
-            lastRefusal = probe.failure ?? "HTTP \(probe.status)"
             InnerTube.shared.rotatePlayerClient()
         }
-        throw InnerTubeError.noAudioStream(
+        throw lastError ?? InnerTubeError.noAudioStream(
             "The audio host could not be fetched from this network (\(lastRefusal))."
         )
     }
 
+    /// The refusal plus what the relay answered, so the screen says both.
+    private func withRelayHint(_ error: Error) -> String {
+        var text = error.localizedDescription
+        if relayReport.isEmpty {
+            text += "\n\nNo relay instance was asked (Settings → Streams → Relay is off)."
+        } else {
+            text += "\n\nNo relay instance could play it either:"
+            text += "\n" + relayReport.joined(separator: "\n")
+        }
+        return text
+    }
+
     func clearCache() {
         cache.removeAll()
+        // A retry after changing network must be allowed to ask again.
+        refusalUntil = nil
     }
 
     // MARK: - Downloading
