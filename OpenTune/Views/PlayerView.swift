@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct PlayerView: View {
     @EnvironmentObject private var app: AppState
@@ -138,10 +139,16 @@ struct PlayerView: View {
                 .font(.caption2)
                 .foregroundStyle(.white.opacity(0.7))
                 .multilineTextAlignment(.center)
-                .lineLimit(3)
-            Button("Open playback settings") {
-                dismiss()
-                app.showSettings = true
+                .lineLimit(10)
+                .textSelection(.enabled)
+            HStack(spacing: 14) {
+                Button("Copy error") {
+                    UIPasteboard.general.string = message
+                }
+                Button("Open playback settings") {
+                    dismiss()
+                    app.showSettings = true
+                }
             }
             .font(.caption2.weight(.semibold))
         }
