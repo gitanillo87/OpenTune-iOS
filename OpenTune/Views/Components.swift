@@ -373,65 +373,101 @@ struct MiniPlayer: View {
     @EnvironmentObject private var app: AppState
     @EnvironmentObject private var player: PlayerEngine
 
+    // Split into small pieces on purpose: one large body makes the type checker
+    // give up ("unable to type-check this expression in reasonable time").
     var body: some View {
         if let song = player.current {
-            VStack(spacing: 0) {
-                ProgressView(value: player.progress)
-                    .progressViewStyle(.linear)
-                    .tint(app.settings.accent)
-                    .scaleEffect(x: 1, y: 0.6, anchor: .center)
-
-                HStack(spacing: 12) {
-                    ArtworkView(url: song.artwork, cornerRadius: 7)
-                        .frame(width: 42, height: 42)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        Text(player.errorMessage == nil ? song.artistLine : "Cannot play: \(player.errorMessage ?? "")")
-                            .font(.caption2)
-                            .foregroundStyle(player.errorMessage == nil ? .secondary : .orange)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 0)
-
-                    if player.isBuffering {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 34, height: 34)
-                    } else {
-                        Button {
-                            player.togglePlayPause()
-                        } label: {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 19, weight: .semibold))
-                                .frame(width: 34, height: 34)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    Button {
-                        player.next()
-                    } label: {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 16, weight: .semibold))
-                            .frame(width: 34, height: 34)
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-            }
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08))
-            )
-            .padding(.horizontal, 8)
-            .padding(.bottom, 4)
-            .onTapGesture { app.isPlayerPresented = true }
+            card(for: song)
         }
+    }
+
+    private func card(for song: Song) -> some View {
+        VStack(spacing: 0) {
+            progressBar
+
+            HStack(spacing: 12) {
+                ArtworkView(url: song.artwork, cornerRadius: 7)
+                    .frame(width: 42, height: 42)
+
+                details(for: song)
+
+                Spacer(minLength: 0)
+
+                controls
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+        }
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08))
+        )
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
+        .onTapGesture { app.isPlayerPresented = true }
+    }
+
+    private var progressBar: some View {
+        ProgressView(value: player.progress)
+            .progressViewStyle(.linear)
+            .tint(app.settings.accent)
+            .scaleEffect(x: 1, y: 0.6, anchor: .center)
+    }
+
+    private func details(for song: Song) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(song.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Text(subtitle(for: song))
+                .font(.caption2)
+                .foregroundStyle(subtitleColor)
+                .lineLimit(1)
+        }
+    }
+
+    private func subtitle(for song: Song) -> String {
+        guard let message = player.errorMessage else { return song.artistLine }
+        return "Cannot play: \(message)"
+    }
+
+    private var subtitleColor: Color {
+        player.errorMessage == nil ? Color.secondary : Color.orange
+    }
+
+    @ViewBuilder
+    private var controls: some View {
+        if player.isBuffering {
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 34, height: 34)
+        } else {
+            playPauseButton
+        }
+
+        nextButton
+    }
+
+    private var playPauseButton: some View {
+        Button {
+            player.togglePlayPause()
+        } label: {
+            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: 19, weight: .semibold))
+                .frame(width: 34, height: 34)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var nextButton: some View {
+        Button {
+            player.next()
+        } label: {
+            Image(systemName: "forward.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 34, height: 34)
+        }
+        .buttonStyle(.plain)
     }
 }
