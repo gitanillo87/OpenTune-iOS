@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var player: PlayerEngine
     @Environment(\.dismiss) private var dismiss
+    @StateObject private var check = PlaybackCheck()
 
     private static let accents = [
         "#7C4DFF", "#FF4081", "#1DB954", "#00B0FF", "#FFB300", "#FF5252", "#00E5FF",
@@ -78,6 +79,29 @@ struct SettingsView: View {
                         }
                     }
                     .padding(.vertical, 4)
+                }
+
+                Section {
+                    Button {
+                        Task { await check.run(song: player.current, settings: settings.settings) }
+                    } label: {
+                        HStack {
+                            Text(check.running ? "Testing…" : "Test streaming")
+                            Spacer()
+                            if check.running { ProgressView().controlSize(.small) }
+                        }
+                    }
+                    .disabled(check.running)
+
+                    ForEach(check.lines.indices, id: \.self) { index in
+                        Text(check.lines[index])
+                            .font(.system(.caption2, design: .monospaced))
+                            .textSelection(.enabled)
+                    }
+                } header: {
+                    Text("Diagnostics")
+                } footer: {
+                    Text("Asks YouTube for a stream, downloads the first kilobytes and has AVFoundation open the same file, then prints what each step answered. If a track will not play, copy these lines.")
                 }
 
                 Section {

@@ -44,6 +44,7 @@ struct PlayerView: View {
             }
             .padding(.horizontal, 22)
             .padding(.vertical, 8)
+            .frame(maxWidth: 560)
         }
         .sheet(isPresented: $showQueue) {
             QueueView()

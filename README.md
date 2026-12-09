@@ -33,7 +33,8 @@ Pantallas incluidas:
 - **Ajustes**: calidad, idioma/región, color de acento, cookies, resolvedor de streams.
 
 Además: reproducción en segundo plano, controles en la pantalla de bloqueo y en los auriculares
-(`Info.plist` → `UIBackgroundModes: audio`), mini reproductor sobre las pestañas.
+(`Info.plist` → `UIBackgroundModes: audio`), mini reproductor sobre las pestañas, y **universal**:
+iPhone e iPad (`TARGETED_DEVICE_FAMILY` 1,2; el iPad rota en las cuatro orientaciones).
 
 ## Requisitos
 
@@ -111,9 +112,21 @@ la mejor pista **AAC en MP4**: AVFoundation no decodifica Opus en WebM, así que
 3. **YouTube Music** — lo de arriba, sin cuenta. Si pegas cookies en Ajustes → Streams se añaden
    los clientes de música con tu sesión, por si una canción se resiste.
 
-Las URLs de YouTube van firmadas y caducan; si una falla, `PlayerEngine` limpia la caché y la
-resuelve otra vez una vez antes de mostrar el error. No hay descargas ni caché de audio: solo la URL
-durante veinte minutos.
+Las URLs de YouTube van firmadas: la firma incluye la IP que las pidió y caducan. Por eso
+`StreamResolver` **comprueba la URL antes de dársela al reproductor** (un `GET` de un byte con
+`Range`) y, si esa red la rechaza, pide el stream al siguiente cliente en vez de fallar con un error
+que culpe al archivo. La descarga del audio la hace un `AVURLAsset` con el `User-Agent` y el
+`Referer` del cliente que pidió el stream (`AVURLAssetHTTPUserAgentKey`), no con el
+`AppleCoreMedia` por defecto.
+
+Si una canción falla igualmente, `PlayerEngine` limpia la caché, cambia de cliente y lo intenta una
+vez más antes de mostrar el error. No hay descargas ni caché de audio: solo la URL durante veinte
+minutos.
+
+Un aviso que ahorra diagnósticos: si el audio no arranca, el reproductor lo dice a los ~15 s y
+menciona el interruptor de silencio. Y en **Ajustes → Diagnostics** hay un **Test streaming** que
+enseña, línea a línea, qué contestó el `player`, qué devolvió la URL y si `AVFoundation` abrió el
+archivo; es lo que hay que copiar cuando algo no suena.
 
 Límites honestos: los ids que no son música (o vídeos con restricción de edad/región) pueden
 contestar `UNPLAYABLE` o `LOGIN_REQUIRED`; ahí la app dice qué cliente falló y por qué, y queda el
