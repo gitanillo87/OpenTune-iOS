@@ -69,76 +69,94 @@ final class PlaybackCheck: ObservableObject {
         }
 
         // 4. AVFoundation opening it through the loader the app uses.
-        let item = AVPlayerItem(asset: StreamResourceLoader.shared.asset(for: source))
+        let loaderItem = AVPlayerItem(asset: StreamResourceLoader.shared.asset(for: source))
         for _ in 0..<24 {
-            if item.status == .readyToPlay {
-                let seconds = item.duration.seconds
+            if loaderItem.status == .readyToPlay {
+                let seconds = loaderItem.duration.seconds
                 let shown = seconds.isFinite ? String(format: "%.1f", seconds) : "unknown"
-                add("item: ready · duration \(shown) s")
+                add("loader item: ready · duration \(shown) s")
                 break
             }
-            if item.status == .failed {
-                add("item failed: \(item.error?.localizedDescription ?? "no error given")")
-                return
+            if loaderItem.status == .failed {
+                add("loader item failed: \(loaderItem.error?.localizedDescription ?? "no error given")")
+                break
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        if item.status != .readyToPlay {
-            add("item: still status \(item.status.rawValue) after 6 s")
+        if loaderItem.status != .readyToPlay && loaderItem.status != .failed {
+            add("loader item: still status \(loaderItem.status.rawValue) after 6 s")
         }
 
         // 5. Real playback, to tell "opens" from "plays".
-        let probe = AVPlayer(playerItem: item)
-        probe.isMuted = true
-        probe.automaticallyWaitsToMinimizeStalling = false
-        probe.play()
-        var advanced = false
-        for step in 0..<30 {
-            try? await Task.sleep(nanoseconds: 500_000_000)
-            let seconds = probe.currentTime().seconds
-            if seconds.isFinite && seconds > 0.2 {
-                advanced = true
-                add("probe: \(Self.format(seconds)) s of audio in \(Double(step + 1) / 2) s")
-                break
-            }
-            if step == 3 || step == 11 || step == 29 {
-                add("probe @\(Double(step + 1) / 2)s: \(Self.describe(probe))")
-            }
+        var advanced = await play(loaderItem, label: "loader", limit: 10)
+        if advanced <= 0 {
+            add("loader: \(StreamResourceLoader.shared.report())")
+            add("direct: giving the same URL to AVPlayer's own client")
+            advanced = await play(AVPlayerItem(asset: directAsset(source)), label: "direct", limit: 8)
         }
-        probe.pause()
 
-        if !advanced {
-            add("The stream opened but never advanced, even at the loader. Checking the same bytes from disk next.")
+        // 6. The control experiment: the same bytes as a file.
+        if advanced <= 0 {
+            add("stream: neither transport advanced. Checking the same audio from disk.")
             await playFromDisk(source, songID: target.id)
         }
     }
 
-    /// The control experiment: the same audio as a file. If this plays, the
-    /// bytes are fine and only the transfer is at fault; if it does not, the
-    /// problem is the audio itself and nothing about the network matters.
+    /// Plays an item muted and reports the clock. A muted `AVPlayer` still
+    /// advances, so a zero here is transport, not the silent switch.
+    private func play(_ item: AVPlayerItem, label: String, limit: Int) async -> Double {
+        let probe = AVPlayer(playerItem: item)
+        probe.isMuted = true
+        probe.automaticallyWaitsToMinimizeStalling = false
+        probe.play()
+        defer { probe.pause() }
+        for step in 0..<(limit * 2) {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let seconds = probe.currentTime().seconds
+            if seconds.isFinite && seconds > 0.2 {
+                add("\(label): \(Self.format(seconds)) s of audio in \(Double(step + 1) / 2) s")
+                return seconds
+            }
+            if step == 3 || step == limit * 2 - 1 {
+                add("\(label) @\(Double(step + 1) / 2)s: \(Self.describe(probe))")
+            }
+        }
+        return 0
+    }
+
+    /// The same audio as a file. If this plays, the bytes are fine and only the
+    /// transfer is at fault; if it does not, the problem is the audio itself and
+    /// nothing about the network matters.
     private func playFromDisk(_ source: PlaybackSource, songID: String) async {
         do {
             let file = try await StreamResolver.shared.download(source, songID: songID)
             let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
             add("download: \(size / 1024) KB at \(file.lastPathComponent)")
-            let item = AVPlayerItem(url: file)
-            let probe = AVPlayer(playerItem: item)
-            probe.isMuted = true
-            probe.play()
-            for step in 0..<8 {
-                try? await Task.sleep(nanoseconds: 500_000_000)
-                let seconds = probe.currentTime().seconds
-                if seconds.isFinite && seconds > 0.2 {
-                    add("disk: \(Self.format(seconds)) s of audio in \(Double(step + 1) / 2) s — the audio is fine, the transfer was the problem")
-                    probe.pause()
-                    return
-                }
+            let seconds = await play(AVPlayerItem(url: file), label: "disk", limit: 8)
+            if seconds > 0 {
+                add("disk: the audio is fine, the transfer was the problem")
+            } else {
+                add("disk: also stuck. This is the audio itself, not the network")
             }
-            add("disk: also stuck at \(Self.format(probe.currentTime().seconds)) s — this is the audio, not the network")
-            probe.pause()
         } catch {
             add("download failed: \(error.localizedDescription)")
         }
+    }
+
+    /// The URL handed straight to the player, with the headers of the client
+    /// that signed it: the transport used before the loader existed.
+    private func directAsset(_ source: PlaybackSource) -> AVURLAsset {
+        var options: [String: Any] = [:]
+        if let userAgent = source.headers["User-Agent"] {
+            options[AVURLAssetHTTPUserAgentKey] = userAgent
+        }
+        var extra = source.headers
+        extra.removeValue(forKey: "User-Agent")
+        if !extra.isEmpty {
+            options["AVURLAssetHTTPHeaderFieldsKey"] = extra
+        }
+        guard !options.isEmpty else { return AVURLAsset(url: source.url) }
+        return AVURLAsset(url: source.url, options: options)
     }
 
     private static func describe(_ player: AVPlayer) -> String {

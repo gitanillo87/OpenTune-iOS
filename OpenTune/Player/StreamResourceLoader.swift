@@ -30,6 +30,22 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     private let lock = NSLock()
     private var sources: [String: PlaybackSource] = [:]
     private var running: [ObjectIdentifier: Task<Void, Never>] = [:]
+    private var requestCount = 0
+    private var bytesServed = 0
+    private var lastProblem: String?
+
+    /// What the loader did for the current track, for the error message and the
+    /// diagnostics screen: how many ranges were asked for, how much was handed
+    /// over, and what broke.
+    func report() -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        var parts = ["\(requestCount) range request(s), \(bytesServed / 1024) KB served"]
+        if let lastProblem {
+            parts.append("last problem: \(lastProblem)")
+        }
+        return parts.joined(separator: " · ")
+    }
 
     /// An asset the player can stream. Imported files stay files: they need no
     /// help, and `AVPlayer` reads them natively.
@@ -38,6 +54,9 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
         let id = UUID().uuidString.lowercased()
         lock.lock()
         sources[id] = source
+        requestCount = 0
+        bytesServed = 0
+        lastProblem = nil
         lock.unlock()
         guard let proxy = URL(string: "\(Self.scheme)://track/\(id)") else {
             return AVURLAsset(url: source.url)
@@ -79,6 +98,7 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
         let start = Int64(ask?.requestedOffset ?? 0)
         let length = ask?.requestedLength ?? 0
         let wantsEverything = ask?.requestsAllDataToEndOfResource ?? true
+        noteRequested()
 
         // The player asks for the last bytes it has plus more while it plays, so
         // forwarding its own range is what keeps this a stream and not a copy.
@@ -101,6 +121,7 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
                 throw URLError(.badServerResponse)
             }
             guard (200..<300).contains(http.statusCode) else {
+                noteProblem("HTTP \(http.statusCode) from the media host")
                 throw URLError(.badServerResponse)
             }
             if let info = request.contentInformationRequest {
@@ -133,17 +154,40 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
                 buffer.append(byte)
                 remaining -= 1
                 if buffer.count >= Self.chunk {
+                    noteServed(buffer.count)
                     data.respond(with: buffer)
                     buffer.removeAll(keepingCapacity: true)
                 }
             }
-            if !buffer.isEmpty { data.respond(with: buffer) }
+            if !buffer.isEmpty {
+                noteServed(buffer.count)
+                data.respond(with: buffer)
+            }
             request.finishLoading()
         } catch {
             // A cancelled request is not an error: the player moved on.
             if Task.isCancelled { return }
+            noteProblem(error.localizedDescription)
             request.finishLoading(with: error)
         }
+    }
+
+    private func noteRequested() {
+        lock.lock()
+        requestCount += 1
+        lock.unlock()
+    }
+
+    private func noteServed(_ count: Int) {
+        lock.lock()
+        bytesServed += count
+        lock.unlock()
+    }
+
+    private func noteProblem(_ text: String) {
+        lock.lock()
+        lastProblem = text
+        lock.unlock()
     }
 
     /// `googlevideo` answers a range with `Content-Range: bytes a-b/total`; the

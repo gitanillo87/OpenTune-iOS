@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @EnvironmentObject private var settings: SettingsStore
@@ -92,6 +93,14 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(check.running)
+
+                    if !check.lines.isEmpty {
+                        Button {
+                            UIPasteboard.general.string = check.lines.joined(separator: "\n")
+                        } label: {
+                            Label("Copy report", systemImage: "doc.on.doc")
+                        }
+                    }
 
                     ForEach(check.lines.indices, id: \.self) { index in
                         Text(check.lines[index])

@@ -51,17 +51,17 @@ final class StreamResolver {
                 )
             }
             let headers = streamHeaders(for: stream)
-            let status = await probe(stream.url, headers: headers)
-            if status == 0 || (200..<300).contains(status) {
+            let probe = await reachability(of: stream.url, headers: headers)
+            if (200..<300).contains(probe.status) {
                 let source = PlaybackSource(url: stream.url, headers: headers)
                 cache[song.id] = (source, Date().addingTimeInterval(lifetime))
                 return source
             }
-            lastRefusal = "HTTP \(status)"
+            lastRefusal = probe.failure ?? "HTTP \(probe.status)"
             InnerTube.shared.rotatePlayerClient()
         }
         throw InnerTubeError.noAudioStream(
-            "YouTube answered, but the audio URL was refused from this network (\(lastRefusal))."
+            "The audio host could not be fetched from this network (\(lastRefusal))."
         )
     }
 
@@ -137,19 +137,32 @@ final class StreamResolver {
         }
     }
 
-    /// One byte with `Range`, which is what `AVPlayer` starts with. Returns the
-    /// HTTP status, or `0` when the request itself failed (no network, DNS).
-    private func probe(_ url: URL, headers: [String: String]) async -> Int {
+    /// One byte with `Range`, which is what the player starts with.
+    private struct Reachability {
+        /// HTTP status, or `0` when the request itself never completed.
+        var status: Int
+        /// Why it failed, in words, so the phone can show it.
+        var failure: String?
+    }
+
+    private func reachability(of url: URL, headers: [String: String]) async -> Reachability {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 12
         request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
         for (key, value) in headers { request.setValue(value, forHTTPHeaderField: key) }
-        guard let (_, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse else {
-            return 0
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                return Reachability(status: 0, failure: "the answer was not HTTP")
+            }
+            return Reachability(status: http.statusCode, failure: nil)
+        } catch {
+            // `status 0` used to be read as "fine", which hid a network that
+            // cannot reach the media host at all: the app then handed the player
+            // a URL nobody could fetch and blamed the file.
+            return Reachability(status: 0, failure: error.localizedDescription)
         }
-        return http.statusCode
     }
 
     /// Google hands out media URLs tied to the client that asked for them. The

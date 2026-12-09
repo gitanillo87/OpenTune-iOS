@@ -48,6 +48,9 @@ final class PlayerEngine: ObservableObject {
     /// Tracks whose stream URL has already been re-resolved once, so a broken
     /// track fails instead of retrying for ever.
     private var retriedStreams: Set<String> = []
+    /// Whether the current item is being fetched by AVPlayer itself, instead of
+    /// through `StreamResourceLoader`.
+    private var loadedDirectly = false
 
     init(settings: SettingsStore, library: LibraryStore) {
         self.settings = settings
@@ -268,7 +271,7 @@ final class PlayerEngine: ObservableObject {
         load(index: index, autoplay: autoplay)
     }
 
-    private func load(index newIndex: Int, autoplay: Bool) {
+    private func load(index newIndex: Int, autoplay: Bool, direct: Bool = false) {
         guard queue.indices.contains(newIndex) else { return }
         index = newIndex
         let song = queue[newIndex]
@@ -287,7 +290,8 @@ final class PlayerEngine: ObservableObject {
                 if Task.isCancelled { return }
                 if self.current?.id != song.id { return }
 
-                let item = self.makeItem(from: source)
+                let item = direct ? self.directItem(from: source) : self.makeItem(from: source)
+                self.loadedDirectly = direct
                 self.observeItem(item)
                 self.player.replaceCurrentItem(with: item)
                 self.isBuffering = false
@@ -318,9 +322,26 @@ final class PlayerEngine: ObservableObject {
         AVPlayerItem(asset: StreamResourceLoader.shared.asset(for: source))
     }
 
+    /// The other transport: AVPlayer fetches the signed URL itself, with the
+    /// headers of the client that asked for it. It is what the app did before the
+    /// loader existed, and it is tried when the loader's stream does not start.
+    private func directItem(from source: PlaybackSource) -> AVPlayerItem {
+        var options: [String: Any] = [:]
+        if let userAgent = source.headers["User-Agent"] {
+            options[AVURLAssetHTTPUserAgentKey] = userAgent
+        }
+        var extra = source.headers
+        extra.removeValue(forKey: "User-Agent")
+        if !extra.isEmpty {
+            options["AVURLAssetHTTPHeaderFieldsKey"] = extra
+        }
+        guard !options.isEmpty else { return AVPlayerItem(url: source.url) }
+        return AVPlayerItem(asset: AVURLAsset(url: source.url, options: options))
+    }
+
     /// A stream that never starts looks exactly like a paused player, and there
-    /// is no debugger on the phone. After twelve seconds of "playing" with the
-    /// clock at zero, it says why instead of sitting there.
+    /// is no debugger on the phone. After four seconds at zero it switches to
+    /// the other transport; after twelve it says why, with what the loader did.
     private func startWatchdog(for song: Song) {
         watchdogTask?.cancel()
         watchdogTask = Task { [weak self] in
@@ -331,11 +352,18 @@ final class PlayerEngine: ObservableObject {
                 let started = self.player.timeControlStatus == .playing
                     && self.player.currentTime().seconds > 0.2
                 if started { return }
+                if attempt == 0, !self.loadedDirectly, song.localPath == nil {
+                    // The loader handed nothing the player would consume. Let
+                    // the player fetch the same URL itself before giving up.
+                    self.load(index: self.index, autoplay: true, direct: true)
+                    return
+                }
                 if attempt < 2 { continue }
                 let waiting = self.player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
+                let status = self.player.currentItem?.status.rawValue ?? -99
                 self.isPlaying = false
                 self.errorMessage = self.player.currentItem?.error?.localizedDescription
-                    ?? "The audio never started (waiting for: \(waiting)). If the ring/silent switch is on, turn it off and try again."
+                    ?? "The audio never started (item status \(status), waiting for: \(waiting)). Loader: \(StreamResourceLoader.shared.report()). If the ring/silent switch is on, turn it off."
             }
         }
     }
@@ -350,13 +378,23 @@ final class PlayerEngine: ObservableObject {
         }
     }
 
-    /// YouTube stream URLs are signed and expire. One silent re-resolve keeps a
-    /// track playing; a second failure is reported instead of looping. The retry
-    /// asks a different client, so it is not the same refused URL again.
+    /// YouTube stream URLs are signed and expire, and the two transports can
+    /// fail for different reasons. A failure tries the other transport, then one
+    /// silent re-resolve with a different client, then reports.
     private func streamFailed(_ reason: String?) {
         watchdogTask?.cancel()
-        guard let song = current, song.localPath == nil,
-              !retriedStreams.contains(song.id) else {
+        guard let song = current, song.localPath == nil else {
+            isPlaying = false
+            errorMessage = reason ?? "Playback stopped unexpectedly."
+            return
+        }
+        if !loadedDirectly {
+            // The loader could not open or feed it. Let the player fetch the URL.
+            errorMessage = nil
+            load(index: index, autoplay: true, direct: true)
+            return
+        }
+        guard !retriedStreams.contains(song.id) else {
             isPlaying = false
             errorMessage = reason ?? "Playback stopped unexpectedly."
             return
