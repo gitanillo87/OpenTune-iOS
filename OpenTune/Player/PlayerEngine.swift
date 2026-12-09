@@ -43,6 +43,10 @@ final class PlayerEngine: ObservableObject {
     private var artworkCache: [String: MPMediaItemArtwork] = [:]
     private var radioLoading = false
     private var lastAutomaticTrackId: String?
+    private var itemObservation: NSKeyValueObservation?
+    /// Tracks whose stream URL has already been re-resolved once, so a broken
+    /// track fails instead of retrying for ever.
+    private var retriedStreams: Set<String> = []
 
     init(settings: SettingsStore, library: LibraryStore) {
         self.settings = settings
@@ -232,6 +236,8 @@ final class PlayerEngine: ObservableObject {
 
     func stop() {
         loadTask?.cancel()
+        itemObservation?.invalidate()
+        itemObservation = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         queue = []
@@ -270,12 +276,14 @@ final class PlayerEngine: ObservableObject {
 
                 let item = AVPlayerItem(url: url)
                 item.preferredForwardBufferDuration = 5
+                self.observeItem(item)
                 self.player.replaceCurrentItem(with: item)
                 self.isBuffering = false
                 if autoplay {
                     self.player.play()
                     self.isPlaying = true
                 }
+                self.retriedStreams.remove(song.id)
                 self.updateNowPlaying()
                 self.library.notePlayed(song)
             } catch {
@@ -286,6 +294,33 @@ final class PlayerEngine: ObservableObject {
                 self.updateNowPlaying()
             }
         }
+    }
+
+    // MARK: - Recovering a dead stream
+
+    /// Watches the item: an expired or refused stream URL fails here, before any
+    /// audio plays, and the end-of-item notification never fires.
+    private func observeItem(_ item: AVPlayerItem) {
+        itemObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+            guard item.status == .failed else { return }
+            let reason = item.error?.localizedDescription
+            Task { @MainActor in self?.streamFailed(reason) }
+        }
+    }
+
+    /// YouTube stream URLs are signed and expire. One silent re-resolve keeps a
+    /// track playing; a second failure is reported instead of looping.
+    private func streamFailed(_ reason: String?) {
+        guard let song = current, song.localPath == nil,
+              !retriedStreams.contains(song.id) else {
+            isPlaying = false
+            errorMessage = reason ?? "Playback stopped unexpectedly."
+            return
+        }
+        retriedStreams.insert(song.id)
+        StreamResolver.shared.clearCache()
+        errorMessage = nil
+        load(index: index, autoplay: true)
     }
 
     // MARK: - Autoplay / radio
@@ -420,8 +455,7 @@ final class PlayerEngine: ObservableObject {
                   item === self.player.currentItem else { return }
             let reason = (note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
             Task { @MainActor in
-                self.isPlaying = false
-                self.errorMessage = reason ?? "Playback stopped unexpectedly."
+                self.streamFailed(reason)
             }
         })
 

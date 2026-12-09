@@ -10,7 +10,7 @@ Documento de trabajo: qué se tradujo, qué cambió y por qué.
 | `YouTube.kt` + `RegexUtils` | `Core/Parser.swift` + `JSONValue.swift` | En vez de rutas fijas, se buscan renderers por clave en el árbol. |
 | `MediaItem` / `Song` / `Album` / `Artist` / `Playlist` | `Models/Models.swift` | Un solo `MediaRef` representa cualquier fila o tarjeta navegable. |
 | `PlayerConnection` (Media3) | `Player/PlayerEngine.swift` | `AVPlayer`, cola propia, `MPRemoteCommandCenter`. |
-| `StreamResolver`/`NewPipe`-style decipher | `Player/StreamResolver.swift` | No se descifra firma: se usan URLs directas o un resolvedor propio. |
+| `StreamResolver`/`NewPipe`-style decipher | `Player/StreamResolver.swift` | No se descifra firma: se piden los clientes IOS/ANDROID/ANDROID_VR, que dan URLs directas. |
 | `Database` (Room) | `Store/LibraryStore.swift` | JSON atómico en Application Support. |
 | `DataStore` (ajustes) | `Store/SettingsStore.swift` | `UserDefaults` + `Codable`. |
 | `HomeScreen`, `SearchScreen`… | `Views/*` | SwiftUI, `NavigationStack` y `navigationDestination(for: MediaRef.self)`. |
@@ -21,8 +21,8 @@ Documento de trabajo: qué se tradujo, qué cambió y por qué.
    resolver paquetes.
 2. **Parser tolerante.** `findAll(key:)` recorre el JSON entero: un renderer nuevo o una capa
    `itemSectionRenderer` extra no rompe la pantalla.
-3. **AAC antes que Opus.** `StreamResolver.choose` filtra `audio/mp4`; si no hay, cae a WebM (que
-   AVPlayer puede no reproducir) en vez de fallar sin intentarlo.
+3. **Solo AAC.** `StreamResolver.choose` filtra `audio/mp4` y, si un vídeo solo ofrece Opus/WebM,
+   falla con un mensaje claro en vez de entregarle a AVPlayer algo que no sabe decodificar.
 4. **Cola única.** El índice actual vive en `queue`, así que "reordenar" y "eliminar" no
    desincronizan el ítem en reproducción.
 5. **Radio al terminar.** Con `autoplayRadio` activo, al acabar la cola se pide `next` con
@@ -45,8 +45,14 @@ Con `curl`/Python, mismos parámetros que usa la app:
 - `browse UC…` (artista) → `musicImmersiveHeaderRenderer` + "Top songs" + "Albums".
 - `music/get_search_suggestions` → 6 sugerencias (`searchSuggestionRenderer`).
 - `next` con `playlistId: RDAMVM<videoId>` → 50 elementos de cola (`playlistPanelVideoRenderer`).
-- `player` anónimo (WEB_REMIX, IOS_MUSIC, ANDROID_MUSIC, ANDROID_VR, TVHTML5, MWEB) → `LOGIN_REQUIRED`
-  o `UNPLAYABLE`. De ahí el resolvedor configurable.
+- `player` anónimo, 9 de diciembre de 2026, vídeo `dQw4w9WgXcQ`:
+  `IOS` (5), `ANDROID` (3) y `ANDROID_VR` (28) → `OK` con 27–30 formatos, **todos con `url` directa**
+  (ninguno con `signatureCipher`) y sin `&n=`; `itag 140` AAC 130 kbps descarga con `Range` a
+  230–330 KB/s. `WEB_REMIX`, `IOS_MUSIC`, `ANDROID_MUSIC`, `MWEB` y `TVHTML5` → `LOGIN_REQUIRED`
+  ("Please sign in") o `UNPLAYABLE` ("The page needs to be reloaded"). Repetido con cinco vídeos
+  distintos, mismo resultado.
+- Por eso `InnerTube.audioStreams` prueba IOS → ANDROID → ANDROID_VR y deja los clientes de música
+  para cuando hay cookies. `StreamResolver` descarta Opus/WebM y se queda con AAC en MP4.
 
 ## Pendiente
 

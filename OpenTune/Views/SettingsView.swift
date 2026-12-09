@@ -24,7 +24,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Playback")
                 } footer: {
-                    Text("Streams come from YouTube Music. If they are refused, add a personal stream resolver below.")
+                    Text("Streams come straight from YouTube Music, anonymously. Cookies and a personal resolver are only needed if a track is refused.")
                 }
 
                 Section {

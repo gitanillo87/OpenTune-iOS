@@ -161,52 +161,175 @@ final class InnerTube {
 
     // MARK: - Streams
 
-    /// Asks the player endpoint for playable audio. `client` is the InnerTube
-    /// client name; WEB_REMIX is tried first, then the iOS one, which
-    /// occasionally has a different answer for signed-in users.
-    func audioStreams(videoId: String) async throws -> [AudioStream] {
-        var lastReason = "YouTube Music did not return a playable stream for this track."
+    /// One InnerTube client that can be asked for playable audio.
+    ///
+    /// YouTube answers in three ways: a direct `url` (playable), a
+    /// `signatureCipher` (needs the player's JavaScript to decipher, so no use
+    /// here), or a refusal such as `LOGIN_REQUIRED`. The clients below return
+    /// direct URLs anonymously, measured in December 2026: 30 formats for
+    /// `ANDROID`, 27 for `IOS` and `ANDROID_VR`, including AAC (`itag` 140) with
+    /// no `n` throttling parameter. `WEB_REMIX`, `IOS_MUSIC` and `ANDROID_MUSIC`
+    /// instead answer `LOGIN_REQUIRED` ("Please sign in") without cookies, so
+    /// they are only tried when the person pasted cookies in Settings.
+    private struct PlayerClient {
+        let name: String
+        let number: String
+        let version: String
+        let userAgent: String
+        let host: String
+        let context: [String: Any]
+        var sendsCookies = false
+    }
 
-        for attempt in Self.playerAttempts {
-            var request = URLRequest(url: URL(string: "https://music.youtube.com/youtubei/v1/player?prettyPrint=false")!)
-            request.httpMethod = "POST"
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.setValue(attempt.headers["X-YouTube-Client-Name"], forHTTPHeaderField: "X-YouTube-Client-Name")
-            request.setValue(attempt.headers["X-YouTube-Client-Version"], forHTTPHeaderField: "X-YouTube-Client-Version")
-            request.setValue(attempt.userAgent, forHTTPHeaderField: "User-Agent")
-            request.setValue("https://music.youtube.com", forHTTPHeaderField: "Origin")
-            request.setValue("https://music.youtube.com/", forHTTPHeaderField: "Referer")
-            request.setValue("2", forHTTPHeaderField: "X-Goog-Api-Format-Version")
-            if !config.cookies.isEmpty {
-                request.setValue(config.cookies, forHTTPHeaderField: "Cookie")
-            }
-            var client = attempt.context
-            client["hl"] = config.hl
-            client["gl"] = config.gl
-            let payload: [String: Any] = [
-                "context": ["client": client],
-                "videoId": videoId,
-                "contentCheckOk": true,
-                "racyCheckOk": true,
+    private static let playerClients: [PlayerClient] = [
+        PlayerClient(
+            name: "IOS",
+            number: "5",
+            version: "20.10.4",
+            userAgent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            host: "www.youtube.com",
+            context: [
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2.22D82",
             ]
-            request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        ),
+        PlayerClient(
+            name: "ANDROID",
+            number: "3",
+            version: "20.10.38",
+            userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
+            host: "www.youtube.com",
+            context: [
+                "clientName": "ANDROID",
+                "clientVersion": "20.10.38",
+                "androidSdkVersion": 34,
+                "osName": "Android",
+                "osVersion": "14",
+            ]
+        ),
+        PlayerClient(
+            name: "ANDROID_VR",
+            number: "28",
+            version: "1.62.27",
+            userAgent: "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            host: "www.youtube.com",
+            context: [
+                "clientName": "ANDROID_VR",
+                "clientVersion": "1.62.27",
+                "androidSdkVersion": 32,
+                "osName": "Android",
+                "osVersion": "12L",
+                "deviceMake": "Oculus",
+                "deviceModel": "Quest 3",
+            ]
+        ),
+        PlayerClient(
+            name: "IOS_MUSIC",
+            number: "26",
+            version: "7.31.2",
+            userAgent: "com.google.ios.youtubemusic/7.31.2 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            host: "music.youtube.com",
+            context: [
+                "clientName": "IOS_MUSIC",
+                "clientVersion": "7.31.2",
+                "deviceModel": "iPhone16,2",
+                "osName": "iPhone",
+                "osVersion": "18.3.2.22D82",
+            ],
+            sendsCookies: true
+        ),
+        PlayerClient(
+            name: "ANDROID_MUSIC",
+            number: "21",
+            version: "7.27.52",
+            userAgent: "com.google.android.apps.youtube.music/7.27.52 (Linux; U; Android 14) gzip",
+            host: "music.youtube.com",
+            context: [
+                "clientName": "ANDROID_MUSIC",
+                "clientVersion": "7.27.52",
+                "androidSdkVersion": 34,
+                "osName": "Android",
+                "osVersion": "14",
+            ],
+            sendsCookies: true
+        ),
+    ]
 
-            guard let (data, response) = try? await session.data(for: request),
-                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let json = try? JSONValue.decode(data) else {
-                continue
+    /// Asks the player endpoint for playable audio, trying each client until
+    /// one hands over direct URLs. Failures are collected so the person sees
+    /// what YouTube actually answered instead of a generic error.
+    func audioStreams(videoId: String) async throws -> [AudioStream] {
+        var refusals: [String] = []
+
+        for client in Self.playerClients {
+            if client.sendsCookies && config.cookies.isEmpty { continue }
+            do {
+                let streams = try await playerStreams(videoId: videoId, client: client)
+                if !streams.isEmpty { return streams }
+                refusals.append("\(client.name): no audio in the reply")
+            } catch {
+                refusals.append("\(client.name): \(error.localizedDescription)")
             }
-
-            if let status = json["playabilityStatus"]?["status"]?.stringValue, status != "OK" {
-                lastReason = json["playabilityStatus"]?["reason"]?.stringValue ?? lastReason
-                continue
-            }
-
-            let streams = Self.parseStreams(from: json)
-            if !streams.isEmpty { return streams }
         }
 
-        throw InnerTubeError.noAudioStream(lastReason)
+        var message = "YouTube did not hand over a playable stream for this track."
+        if !refusals.isEmpty {
+            message += "\n" + refusals.joined(separator: "\n")
+        }
+        throw InnerTubeError.noAudioStream(message)
+    }
+
+    private func playerStreams(videoId: String, client: PlayerClient) async throws -> [AudioStream] {
+        guard let url = URL(string: "https://\(client.host)/youtubei/v1/player?prettyPrint=false") else {
+            throw InnerTubeError.malformedData
+        }
+
+        var context = client.context
+        context["hl"] = config.hl
+        context["gl"] = config.gl
+        context["timeZone"] = TimeZone.current.identifier
+        context["utcOffsetMinutes"] = TimeZone.current.secondsFromGMT() / 60
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(client.number, forHTTPHeaderField: "X-YouTube-Client-Name")
+        request.setValue(client.version, forHTTPHeaderField: "X-YouTube-Client-Version")
+        request.setValue("https://\(client.host)", forHTTPHeaderField: "Origin")
+        request.setValue("https://\(client.host)/", forHTTPHeaderField: "Referer")
+        request.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
+        if client.sendsCookies && !config.cookies.isEmpty {
+            request.setValue(config.cookies, forHTTPHeaderField: "Cookie")
+        }
+
+        let playbackContext: [String: Any] = [
+            "contentPlaybackContext": ["html5Preference": "HTML5_PREF_WANTS"],
+        ]
+        let payload: [String: Any] = [
+            "context": ["client": context],
+            "videoId": videoId,
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+            "playbackContext": playbackContext,
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw InnerTubeError.malformedData }
+        guard (200..<300).contains(http.statusCode) else { throw InnerTubeError.http(http.statusCode) }
+
+        let json = try JSONValue.decode(data)
+
+        if let status = json["playabilityStatus"]?["status"]?.stringValue, status != "OK" {
+            let reason = json["playabilityStatus"]?["reason"]?.stringValue ?? status
+            throw InnerTubeError.noAudioStream(reason)
+        }
+
+        return Self.parseStreams(from: json)
     }
 
     private static func parseStreams(from json: JSONValue) -> [AudioStream] {
@@ -228,32 +351,5 @@ final class InnerTube {
         }
         return streams.sorted { $0.bitrate > $1.bitrate }
     }
-
-    private struct PlayerAttempt {
-        var headers: [String: String]
-        var context: [String: Any]
-        var userAgent: String
-    }
-
-    private static let playerAttempts: [PlayerAttempt] = [
-        PlayerAttempt(
-            headers: ["X-YouTube-Client-Name": "67", "X-YouTube-Client-Version": clientVersion],
-            context: [
-                "clientName": clientName,
-                "clientVersion": clientVersion,
-            ],
-            userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
-        ),
-        PlayerAttempt(
-            headers: ["X-YouTube-Client-Name": "26", "X-YouTube-Client-Version": "7.27.0"],
-            context: [
-                "clientName": "IOS_MUSIC",
-                "clientVersion": "7.27.0",
-                "deviceModel": "iPhone16,2",
-                "osName": "iPhone",
-                "osVersion": "18.1.0.22B83",
-            ],
-            userAgent: "com.google.ios.youtubemusic/7.27.0 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X;)"
-        ),
-    ]
 }
+

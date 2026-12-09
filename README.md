@@ -4,9 +4,9 @@ Port a iOS, escrito desde cero en **Swift + SwiftUI**, de OpenTune (el cliente d
 Android, cuyo repositorio original ya no está en GitHub: ver *Créditos*). Misma idea, mismas
 pantallas, otra plataforma.
 
-> Estado: **0.1.0 — navegación completa, reproducción condicionada.** La app explora, busca y
-> muestra el catálogo real de YouTube Music; la reproducción necesita un resolvedor propio o una
-> cuenta con cookies. Abajo está explicado por qué y cómo resolverlo.
+> Estado: **0.1.0 — navegación completa y reproducción real de YouTube Music.** La app explora,
+> busca y reproduce el catálogo con URLs directas, sin cuenta y sin servidor propio; las cookies y
+> el resolvedor son opcionales. Abajo está el detalle y los límites.
 
 ---
 
@@ -91,26 +91,33 @@ importarlos al keychain en el workflow; no viene configurado porque necesita tus
 
 Los repos públicos gastan minutos gratis; en uno privado, macOS multiplica por 10 el consumo.
 
-## Reproducción: lo que tienes que saber
+## Reproducción: cómo funciona
 
-La reproducción de audio depende del endpoint `player` de YouTube. A día de hoy YouTube responde
-`LOGIN_REQUIRED` / `UNPLAYABLE` a las peticiones anónimas de ese endpoint (y exige atestación con
-*tokens* PO), así que la app **no puede** sacar audio "de la nada" aunque la navegación funcione.
+El audio sale del endpoint `player` de YouTube. El cliente importa mucho: `WEB_REMIX`, `IOS_MUSIC`
+y `ANDROID_MUSIC` contestan `LOGIN_REQUIRED` ("Please sign in") de forma anónima, pero los clientes
+móviles **IOS** (`X-YouTube-Client-Name: 5`), **ANDROID** (`3`) y **ANDROID_VR** (`28`) devuelven
+las URLs directas del audio, sin `signatureCipher` y sin el parámetro `n` de limitación.
+Medido en diciembre de 2026: 27–30 formatos por petición, con AAC `itag 140` (~130 kbps) que
+`AVPlayer` reproduce sin más.
 
-`StreamResolver` admite tres fuentes, en este orden:
+`StreamResolver` prueba esos clientes en orden (y los de música solo si hay cookies) y se queda con
+la mejor pista **AAC en MP4**: AVFoundation no decodifica Opus en WebM, así que las pistas `251`,
+`250` y `249` se descartan a propósito. Fuentes, en orden:
 
 1. **Archivos locales** — Librería → **+ → Import audio file** copia el m4a/mp3 que elijas al
-   contenedor de la app y lo reproduce con `file://`. Es la forma de usar reproductor, cola,
-   aleatorio y controles sin depender de YouTube (y sin red).
-2. **Resolvedor propio** — en Ajustes → Streams, escribe una plantilla como
-   `https://mi-servidor/audio/{id}`. `{id}` se sustituye por el id del vídeo y la app reproduce esa
-   URL. Es la vía limpia para quien tenga su propio backend.
-3. **Cookies de tu cuenta** — pega la cabecera `Cookie` de una sesión de YouTube Music
-   (`SAPISID=...; __SECURE-3PAPISID=...`) en Ajustes → Streams. La app la envía solo al endpoint
-   `player`; si tu sesión tiene acceso, el stream se resuelve y se reproduce.
+   contenedor de la app y lo reproduce con `file://`, sin red.
+2. **Resolvedor propio** — en Ajustes → Streams, una plantilla como `https://mi-servidor/audio/{id}`.
+   `{id}` se sustituye por el id del vídeo. Útil si quieres pasar el audio por tu servidor.
+3. **YouTube Music** — lo de arriba, sin cuenta. Si pegas cookies en Ajustes → Streams se añaden
+   los clientes de música con tu sesión, por si una canción se resiste.
 
-Si nada de eso está configurado, la app enseña el catálogo igual y muestra un aviso claro en el
-reproductor con un acceso directo a los ajustes. No hay descargas ni caché de audio de YouTube.
+Las URLs de YouTube van firmadas y caducan; si una falla, `PlayerEngine` limpia la caché y la
+resuelve otra vez una vez antes de mostrar el error. No hay descargas ni caché de audio: solo la URL
+durante veinte minutos.
+
+Límites honestos: los ids que no son música (o vídeos con restricción de edad/región) pueden
+contestar `UNPLAYABLE` o `LOGIN_REQUIRED`; ahí la app dice qué cliente falló y por qué, y queda el
+resolvedor o las cookies.
 
 ## Cómo está montado
 

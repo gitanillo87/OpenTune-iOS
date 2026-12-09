@@ -33,7 +33,9 @@ final class StreamResolver {
 
         let streams = try await InnerTube.shared.audioStreams(videoId: song.id)
         guard let stream = choose(from: streams, quality: settings.quality) else {
-            throw InnerTubeError.noAudioStream("No playable audio stream came back for this track.")
+            throw InnerTubeError.noAudioStream(
+                "YouTube only offered Opus/WebM audio for this track, which iOS cannot play."
+            )
         }
         cache[song.id] = (stream.url, Date().addingTimeInterval(lifetime))
         return stream.url
@@ -43,15 +45,17 @@ final class StreamResolver {
         cache.removeAll()
     }
 
-    /// AVPlayer plays AAC in MP4 reliably; Opus in WebM is only partially
-    /// supported, so MP4 is preferred whenever YouTube offers both.
+    /// AVFoundation plays AAC in MP4 reliably and does not decode Opus in WebM,
+    /// so the MP4 tracks (itag 140 and 139) are the only candidates.
     private func choose(from streams: [AudioStream], quality: AudioQuality) -> AudioStream? {
-        let mp4 = streams.filter { $0.mimeType.contains("mp4") || $0.mimeType.contains("m4a") }
-        let pool = mp4.isEmpty ? streams : mp4
-        let sorted = pool.sorted { $0.bitrate > $1.bitrate }
+        let playable = streams.filter { $0.mimeType.contains("mp4") || $0.mimeType.contains("m4a") }
+        guard !playable.isEmpty else { return nil }
         switch quality {
-        case .high: return sorted.first
-        case .normal: return sorted.last
+        case .high:
+            return playable.max { $0.bitrate < $1.bitrate }
+        case .normal:
+            // Closest to 128 kbps, which is itag 140 on almost every track.
+            return playable.min { abs($0.bitrate - 128_000) < abs($1.bitrate - 128_000) }
         }
     }
 
