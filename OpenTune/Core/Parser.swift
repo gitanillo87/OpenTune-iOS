@@ -209,15 +209,24 @@ enum Parser {
         }
 
         let plays = trailing?.runsText
+
+        // Kept in small steps: one long optional chain makes the type checker
+        // give up, and a line that ends with `?` starts a new expression.
+        let playButton = row["overlay"]?["musicItemThumbnailOverlayRenderer"]?["content"]?["musicPlayButtonRenderer"]
+        let watch = playButton?["playNavigationEndpoint"]?["watchEndpoint"]
+
+        let firstTitle = columns.first?["musicResponsiveListItemFlexColumnRenderer"]?["text"]
+        let firstRun = firstTitle?["runs"]?.arrayValue?.first
         let videoId = row["playlistItemData"]?["videoId"]?.stringValue
-            ?? row["overlay"]?["musicItemThumbnailOverlayRenderer"]?["content"]?["musicPlayButtonRenderer"]?["playNavigationEndpoint"]?["watchEndpoint"]?["videoId"]?.stringValue
-            ?? columns.first?["musicResponsiveListItemFlexColumnRenderer"]?["text"]?["runs"]?.arrayValue?.first?["navigationEndpoint"]?["watchEndpoint"]?["videoId"]?.stringValue
+            ?? watch?["videoId"]?.stringValue
+            ?? firstRun?["navigationEndpoint"]?["watchEndpoint"]?["videoId"]?.stringValue
 
         let artwork = artworkURL(from: row, keys: ["thumbnail", "thumbnailRenderer"])
 
         if let videoId {
-            let isVideo = row["overlay"]?["musicItemThumbnailOverlayRenderer"]?["content"]?["musicPlayButtonRenderer"]?
-                ["playNavigationEndpoint"]?["watchEndpoint"]?["watchEndpointMusicSupportedConfigs"]?["watchEndpointMusicConfig"]?["musicVideoType"]?.stringValue == "MUSIC_VIDEO_TYPE_OMV"
+            let musicConfig = watch?["watchEndpointMusicSupportedConfigs"]?["watchEndpointMusicConfig"]
+            let videoType = musicConfig?["musicVideoType"]?.stringValue
+            let isVideo = videoType == "MUSIC_VIDEO_TYPE_OMV"
 
             let song = Song(id: videoId,
                             title: title,
