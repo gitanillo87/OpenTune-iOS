@@ -167,9 +167,26 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     }
 
     /// One bounded range, in one `data(for:)` task.
+    ///
+    /// A host that closes the connection before sending the whole range makes
+    /// `data(for:)` fail with `NSURLErrorBadServerResponse` (-1011), which is
+    /// the error the loader used to report with zero bytes served: the same
+    /// range asked for again usually arrives whole, so it is retried once
+    /// rather than failing the whole track.
     private func fetch(source: PlaybackSource,
                        from offset: Int64,
                        length: Int64) async throws -> (Data, HTTPURLResponse) {
+        do {
+            return try await fetchOnce(source: source, from: offset, length: length)
+        } catch let error as URLError where !Task.isCancelled
+            && (error.code == .badServerResponse || error.code == .networkConnectionLost) {
+            return try await fetchOnce(source: source, from: offset, length: length)
+        }
+    }
+
+    private func fetchOnce(source: PlaybackSource,
+                           from offset: Int64,
+                           length: Int64) async throws -> (Data, HTTPURLResponse) {
         var upstream = URLRequest(url: source.url)
         upstream.timeoutInterval = 30
         upstream.setValue("bytes=\(offset)-\(offset + max(0, length - 1))", forHTTPHeaderField: "Range")
