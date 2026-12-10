@@ -43,7 +43,10 @@ jobs:
 
       - name: Build for the simulator
         # Fast fail on compiler errors before the slower device archive.
+        id: simulator
+        continue-on-error: true
         run: |
+          set -o pipefail
           xcodebuild \
             -project "$PROJECT" \
             -scheme "$SCHEME" \
@@ -51,7 +54,18 @@ jobs:
             -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO \
             -quiet \
-            build
+            build 2>&1 | tee simulator-build.log
+
+      # The job log needs a GitHub session to be read; a workflow command puts
+      # the compiler errors in the check-run annotations, which the API serves
+      # to anyone. Without a Mac, this is how a red build says what broke.
+      - name: Show the compiler errors
+        if: steps.simulator.outcome == 'failure'
+        run: |
+          grep -E "error: " simulator-build.log | head -20 | while IFS= read -r line; do
+            echo "::error::$line"
+          done
+          exit 1
 
       - name: Build the unsigned IPA
         run: bash scripts/build-unsigned-ipa.sh
