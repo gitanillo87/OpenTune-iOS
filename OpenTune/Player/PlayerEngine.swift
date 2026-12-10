@@ -185,8 +185,10 @@ final class PlayerEngine: ObservableObject {
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
-        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
         position = clamped
+        // Move the clock now so the slider does not jump back while the loader
+        // serves the new range; the player completes the seek on its own.
+        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
         updateNowPlaying()
     }
 

@@ -170,16 +170,18 @@ struct PlayerView: View {
             Slider(
                 value: Binding(
                     get: { isScrubbing ? scrubValue : min(player.position, max(totalDuration, 1)) },
-                    set: { scrubValue = $0 }
+                    set: { newValue in
+                        if !isScrubbing { isScrubbing = true }
+                        scrubValue = newValue
+                    }
                 ),
                 in: 0...max(totalDuration, 1),
                 onEditingChanged: { editing in
                     if editing {
-                        scrubValue = player.position
                         isScrubbing = true
                     } else {
-                        player.seek(to: scrubValue)
                         isScrubbing = false
+                        player.seek(to: scrubValue)
                     }
                 }
             )
