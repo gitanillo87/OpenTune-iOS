@@ -438,7 +438,7 @@ struct MiniPlayer: View {
 
     @ViewBuilder
     private var controls: some View {
-        if player.isBuffering {
+        if player.isBuffering || player.isStalled {
             ProgressView()
                 .controlSize(.small)
                 .frame(width: 34, height: 34)

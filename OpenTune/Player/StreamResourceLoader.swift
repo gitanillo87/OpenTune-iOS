@@ -24,7 +24,12 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     /// `contentInformationRequest` wants a uniform type identifier, not the
     /// `audio/mp4` MIME type YouTube sends.
     private static let audioUTI = "public.mpeg-4-audio"
-    private static let chunk = 16 * 1024
+    /// How much of a range is fetched in one go. A `data(for:)` task holds its
+    /// window in memory and hands it over when it is complete, so the window is
+    /// the latency before the player gets its first bytes: small at the start of
+    /// a track, larger once it is playing.
+    private static let firstWindow = 64 * 1024
+    private static let laterWindow = 256 * 1024
 
     private let queue = DispatchQueue(label: "com.opentune.stream-loader")
     private let lock = NSLock()
@@ -94,82 +99,114 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     // MARK: - Serving one range
 
     private func serve(_ request: AVAssetResourceLoadingRequest, source: PlaybackSource) async {
-        let ask = request.dataRequest
-        let start = Int64(ask?.requestedOffset ?? 0)
-        let length = ask?.requestedLength ?? 0
-        let wantsEverything = ask?.requestsAllDataToEndOfResource ?? true
         noteRequested()
 
-        // The player asks for the last bytes it has plus more while it plays, so
-        // forwarding its own range is what keeps this a stream and not a copy.
-        var range = "bytes=\(start)-"
-        if !wantsEverything, length > 0 {
-            range = "bytes=\(start)-\(start + Int64(length) - 1)"
-        }
-
-        var upstream = URLRequest(url: source.url)
-        upstream.timeoutInterval = 30
-        upstream.setValue(range, forHTTPHeaderField: "Range")
-        upstream.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        for (key, value) in source.headers where key.lowercased() != "range" {
-            upstream.setValue(value, forHTTPHeaderField: key)
-        }
-
-        do {
-            let (bytes, response) = try await URLSession.shared.bytes(for: upstream)
-            guard let http = response as? HTTPURLResponse else {
-                throw URLError(.badServerResponse)
-            }
-            guard (200..<300).contains(http.statusCode) else {
-                noteProblem("HTTP \(http.statusCode) from the media host")
-                throw URLError(.badServerResponse)
-            }
-            if let info = request.contentInformationRequest {
-                info.contentType = Self.audioUTI
-                info.isByteRangeAccessSupported = true
-                if let total = Self.totalLength(of: http) {
-                    info.contentLength = total
-                }
-            }
-            guard let data = ask else {
-                // A metadata-only request: the length above is all it wanted.
+        // A request with no data request only wants the length and whether
+        // ranges work: one byte is enough to answer both.
+        guard let ask = request.dataRequest else {
+            do {
+                let (_, http) = try await fetch(source: source, from: 0, length: 1)
+                fill(request.contentInformationRequest, from: http)
                 request.finishLoading()
-                return
-            }
-
-            var buffer = Data()
-            buffer.reserveCapacity(Self.chunk * 2)
-            // `googlevideo` honours `Range`, but a CDN or a proxy in front of it
-            // may not: if the answer is the whole file, the bytes before the
-            // requested offset still have to be skipped, never handed over.
-            var skip = http.statusCode == 200 ? start : 0
-            var remaining = (!wantsEverything && length > 0) ? Int64(length) : Int64.max
-            for try await byte in bytes {
+            } catch {
                 if Task.isCancelled { return }
-                if skip > 0 {
-                    skip -= 1
-                    continue
-                }
-                if remaining <= 0 { break }
-                buffer.append(byte)
-                remaining -= 1
-                if buffer.count >= Self.chunk {
-                    noteServed(buffer.count)
-                    data.respond(with: buffer)
-                    buffer.removeAll(keepingCapacity: true)
-                }
+                fail(request, with: error)
             }
-            if !buffer.isEmpty {
-                noteServed(buffer.count)
-                data.respond(with: buffer)
+            return
+        }
+
+        let start = Int64(ask.requestedOffset)
+        let asked = ask.requestedLength
+        let wantsEverything = ask.requestsAllDataToEndOfResource
+        var remaining = (!wantsEverything && asked > 0) ? Int64(asked) : Int64.max
+        var offset = start
+        var first = true
+        do {
+            // The player asks for the last bytes it has plus more while it
+            // plays, so its own range is forwarded window by window: playback
+            // stays progressive, nothing is downloaded first, and memory stays
+            // at one window instead of one response per track.
+            while remaining > 0 {
+                if Task.isCancelled { return }
+                let window = first ? Self.firstWindow : Self.laterWindow
+                let length = min(remaining, Int64(window))
+                let (data, http) = try await fetch(source: source, from: offset, length: length)
+                if first {
+                    fill(request.contentInformationRequest, from: http)
+                    first = false
+                }
+                if data.isEmpty { break }
+
+                // `googlevideo` honours `Range`, but a CDN or a proxy in front
+                // of it may not: an answer with the whole file has to be
+                // trimmed to the offset already served.
+                var payload = data
+                if http.statusCode == 200, offset > 0 {
+                    let skip = Int(offset)
+                    guard skip < payload.count else { break }
+                    payload = payload.subdata(in: skip..<payload.count)
+                }
+                if remaining != Int64.max {
+                    payload = payload.prefix(Int(min(remaining, Int64(payload.count))))
+                }
+                if !payload.isEmpty {
+                    noteServed(payload.count)
+                    ask.respond(with: payload)
+                }
+                offset += Int64(payload.count)
+                if remaining != Int64.max { remaining -= Int64(payload.count) }
+                // A 200 means the host sent the whole file, not the window.
+                if http.statusCode == 200 { break }
             }
             request.finishLoading()
         } catch {
             // A cancelled request is not an error: the player moved on.
             if Task.isCancelled { return }
-            noteProblem(error.localizedDescription)
-            request.finishLoading(with: error)
+            fail(request, with: error)
         }
+    }
+
+    /// One bounded range, in one `data(for:)` task.
+    private func fetch(source: PlaybackSource,
+                       from offset: Int64,
+                       length: Int64) async throws -> (Data, HTTPURLResponse) {
+        var upstream = URLRequest(url: source.url)
+        upstream.timeoutInterval = 30
+        upstream.setValue("bytes=\(offset)-\(offset + max(0, length - 1))", forHTTPHeaderField: "Range")
+        upstream.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        for (key, value) in source.headers {
+            let name = key.lowercased()
+            guard name != "range", name != "accept-encoding" else { continue }
+            upstream.setValue(value, forHTTPHeaderField: key)
+        }
+        let (data, response) = try await URLSession.shared.data(for: upstream)
+        guard let http = response as? HTTPURLResponse else {
+            let message = "the answer was not HTTP"
+            noteProblem(message)
+            throw InnerTubeError.noAudioStream(message)
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let message = "HTTP \(http.statusCode) from the media host"
+            noteProblem(message)
+            throw InnerTubeError.noAudioStream(message)
+        }
+        return (data, http)
+    }
+
+    private func fill(_ info: AVAssetResourceLoadingContentInformationRequest?,
+                      from response: HTTPURLResponse) {
+        guard let info else { return }
+        info.contentType = Self.audioUTI
+        info.isByteRangeAccessSupported = true
+        if let total = Self.totalLength(of: response) {
+            info.contentLength = total
+        }
+    }
+
+    private func fail(_ request: AVAssetResourceLoadingRequest, with error: Error) {
+        if error is CancellationError { return }
+        noteProblem(error.localizedDescription)
+        request.finishLoading(with: error)
     }
 
     private func noteRequested() {

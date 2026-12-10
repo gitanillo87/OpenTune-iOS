@@ -10,6 +10,7 @@ struct PlayerView: View {
     @State private var isScrubbing = false
     @State private var scrubValue: Double = 0
     @State private var showQueue = false
+    @State private var showLyrics = false
 
     private var song: Song? { player.current }
     private var totalDuration: Double {
@@ -49,6 +50,11 @@ struct PlayerView: View {
         }
         .sheet(isPresented: $showQueue) {
             QueueView()
+        }
+        .sheet(isPresented: $showLyrics) {
+            if let song {
+                LyricsView(song: song)
+            }
         }
     }
 
@@ -215,7 +221,7 @@ struct PlayerView: View {
             } label: {
                 ZStack {
                     Circle().fill(Color.white).frame(width: 68, height: 68)
-                    if player.isBuffering {
+                    if player.isBuffering || player.isStalled {
                         ProgressView().tint(.black)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
@@ -274,14 +280,16 @@ struct PlayerView: View {
             Spacer()
 
             Button {
-                // Keeps the sheet's own close button meaningful.
-                dismiss()
+                showLyrics = true
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.white.opacity(0.7))
+                HStack(spacing: 6) {
+                    Image(systemName: "quote.bubble")
+                    Text("Lyrics")
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(.white.opacity(0.8))
             }
-            .accessibilityLabel("Close")
+            .accessibilityLabel("Lyrics")
         }
         .padding(.bottom, 8)
     }

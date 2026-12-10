@@ -26,6 +26,10 @@ final class PlayerEngine: ObservableObject {
     @Published private(set) var index: Int = 0
     @Published private(set) var isPlaying = false
     @Published private(set) var isBuffering = false
+    /// The player has the item but is not getting audio fast enough. It is
+    /// separate from `isBuffering` so a mid-track stall shows the spinner
+    /// without the play/pause button changing what it means.
+    @Published private(set) var isStalled = false
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
     @Published var repeatMode: RepeatMode = .off
@@ -44,6 +48,7 @@ final class PlayerEngine: ObservableObject {
     private var radioLoading = false
     private var lastAutomaticTrackId: String?
     private var itemObservation: NSKeyValueObservation?
+    private var timeControlObservation: NSKeyValueObservation?
     private var watchdogTask: Task<Void, Never>?
     /// Tracks whose stream URL has already been re-resolved once, so a broken
     /// track fails instead of retrying for ever.
@@ -60,6 +65,7 @@ final class PlayerEngine: ObservableObject {
         // is ready, the duration is right, the clock never moves. Off, play()
         // starts as soon as there is audio to play.
         player.automaticallyWaitsToMinimizeStalling = false
+        observeTimeControl()
         configureAudioSession()
         registerObservers()
         registerRemoteCommands()
@@ -135,8 +141,9 @@ final class PlayerEngine: ObservableObject {
             return
         }
         activateAudioSession()
-        player.play()
         isPlaying = true
+        isBuffering = player.currentItem?.status != .readyToPlay
+        player.play()
         startWatchdog(for: song)
         updateNowPlaying()
     }
@@ -145,6 +152,8 @@ final class PlayerEngine: ObservableObject {
         watchdogTask?.cancel()
         player.pause()
         isPlaying = false
+        isBuffering = false
+        isStalled = false
         updateNowPlaying()
     }
 
@@ -260,6 +269,7 @@ final class PlayerEngine: ObservableObject {
         index = 0
         isPlaying = false
         isBuffering = false
+        isStalled = false
         position = 0
         duration = 0
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -278,7 +288,9 @@ final class PlayerEngine: ObservableObject {
         duration = Double(song.duration ?? 0)
         position = 0
         errorMessage = nil
-        isBuffering = true
+        if autoplay { isPlaying = true }
+        isBuffering = autoplay
+        isStalled = false
         lastAutomaticTrackId = nil
         updateNowPlaying()
 
@@ -294,11 +306,13 @@ final class PlayerEngine: ObservableObject {
                 self.loadedDirectly = direct
                 self.observeItem(item)
                 self.player.replaceCurrentItem(with: item)
-                self.isBuffering = false
-                if autoplay {
+                // The spinner stays until the player reports it is playing; the
+                // item being installed is not the same as audio coming out.
+                // `isPlaying` is the intent: if it was turned off while the
+                // stream was being resolved (pause tapped), it stays off.
+                if autoplay, self.isPlaying {
                     self.activateAudioSession()
                     self.player.play()
-                    self.isPlaying = true
                     self.startWatchdog(for: song)
                 }
                 self.retriedStreams.remove(song.id)
@@ -307,6 +321,7 @@ final class PlayerEngine: ObservableObject {
             } catch {
                 if Task.isCancelled { return }
                 self.isBuffering = false
+                self.isStalled = false
                 self.isPlaying = false
                 self.errorMessage = error.localizedDescription
                 self.updateNowPlaying()
@@ -362,6 +377,8 @@ final class PlayerEngine: ObservableObject {
                 let waiting = self.player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
                 let status = self.player.currentItem?.status.rawValue ?? -99
                 self.isPlaying = false
+                self.isBuffering = false
+                self.isStalled = false
                 self.errorMessage = self.player.currentItem?.error?.localizedDescription
                     ?? "The audio never started (item status \(status), waiting for: \(waiting)). Loader: \(StreamResourceLoader.shared.report()). If the ring/silent switch is on, turn it off."
             }
@@ -385,17 +402,22 @@ final class PlayerEngine: ObservableObject {
         watchdogTask?.cancel()
         guard let song = current, song.localPath == nil else {
             isPlaying = false
+            isBuffering = false
+            isStalled = false
             errorMessage = reason ?? "Playback stopped unexpectedly."
             return
         }
         if !loadedDirectly {
             // The loader could not open or feed it. Let the player fetch the URL.
             errorMessage = nil
+            isBuffering = true
             load(index: index, autoplay: true, direct: true)
             return
         }
         guard !retriedStreams.contains(song.id) else {
             isPlaying = false
+            isBuffering = false
+            isStalled = false
             errorMessage = reason ?? "Playback stopped unexpectedly."
             return
         }
@@ -403,6 +425,7 @@ final class PlayerEngine: ObservableObject {
         StreamResolver.shared.clearCache()
         InnerTube.shared.rotatePlayerClient()
         errorMessage = nil
+        isBuffering = true
         load(index: index, autoplay: true)
     }
 
@@ -454,6 +477,32 @@ final class PlayerEngine: ObservableObject {
                 Task { await extendWithRadio(after: song, thenAdvance: true) }
             } else {
                 isPlaying = false
+            }
+        }
+    }
+
+    /// `isPlaying` and `isBuffering` used to be set by hand around each call,
+    /// so a fallback from one transport to the other cleared and set them in
+    /// the same instant: the button showed a spinner, then a pause icon, then a
+    /// spinner, which looks like a broken play button. The player's own status
+    /// now decides: the button shows the intent (`isPlaying`) and the spinner
+    /// is the player waiting for audio.
+    private func observeTimeControl() {
+        timeControlObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
+            let status = player.timeControlStatus
+            Task { @MainActor in
+                guard let self else { return }
+                switch status {
+                case .playing:
+                    self.isBuffering = false
+                    self.isStalled = false
+                case .waitingToPlayAtSpecifiedRate:
+                    self.isStalled = true
+                case .paused:
+                    self.isStalled = false
+                @unknown default:
+                    break
+                }
             }
         }
     }
@@ -562,6 +611,8 @@ final class PlayerEngine: ObservableObject {
             Task { @MainActor in
                 if type == .began {
                     self.isPlaying = false
+                    self.isBuffering = false
+                    self.isStalled = false
                 } else if let optionsRaw = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt,
                           AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume) {
                     self.resume()

@@ -12,6 +12,52 @@ struct SettingsView: View {
         "#7C4DFF", "#FF4081", "#1DB954", "#00B0FF", "#FFB300", "#FF5252", "#00E5FF",
     ]
 
+    /// A language YouTube Music has a catalogue in, plus the region its shelf
+    /// is shown for. `hl` changes the language of titles and sections, `gl`
+    /// changes what is popular and what is recommended.
+    private struct Catalogue: Identifiable, Hashable {
+        let name: String
+        let hl: String
+        let gl: String
+        var id: String { "\(hl)-\(gl)" }
+    }
+
+    private static let catalogues: [Catalogue] = [
+        Catalogue(name: "English (United States)", hl: "en", gl: "US"),
+        Catalogue(name: "English (United Kingdom)", hl: "en", gl: "GB"),
+        Catalogue(name: "Español (España)", hl: "es", gl: "ES"),
+        Catalogue(name: "Español (Latinoamérica)", hl: "es", gl: "MX"),
+        Catalogue(name: "Português (Brasil)", hl: "pt", gl: "BR"),
+        Catalogue(name: "Français", hl: "fr", gl: "FR"),
+        Catalogue(name: "Deutsch", hl: "de", gl: "DE"),
+        Catalogue(name: "Italiano", hl: "it", gl: "IT"),
+        Catalogue(name: "Nederlands", hl: "nl", gl: "NL"),
+        Catalogue(name: "Polski", hl: "pl", gl: "PL"),
+        Catalogue(name: "Русский", hl: "ru", gl: "RU"),
+        Catalogue(name: "Türkçe", hl: "tr", gl: "TR"),
+        Catalogue(name: "日本語", hl: "ja", gl: "JP"),
+        Catalogue(name: "한국어", hl: "ko", gl: "KR"),
+        Catalogue(name: "हिन्दी", hl: "hi", gl: "IN"),
+        Catalogue(name: "中文（简体）", hl: "zh", gl: "CN"),
+        Catalogue(name: "中文（繁體）", hl: "zh", gl: "TW"),
+        Catalogue(name: "Bahasa Indonesia", hl: "id", gl: "ID"),
+    ]
+
+    private var catalogueSelection: Binding<String> {
+        Binding(
+            get: {
+                Self.catalogues.first {
+                    $0.hl == settings.settings.hl && $0.gl == settings.settings.gl
+                }?.id ?? "custom"
+            },
+            set: { id in
+                guard let option = Self.catalogues.first(where: { $0.id == id }) else { return }
+                settings.settings.hl = option.hl
+                settings.settings.gl = option.gl
+            }
+        )
+    }
+
     private var cookiesStatus: String {
         let header = settings.settings.cookieHeader
         if header.isEmpty { return "not set" }
@@ -64,26 +110,31 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Language", selection: catalogueSelection) {
+                        ForEach(Self.catalogues) { catalogue in
+                            Text(catalogue.name).tag(catalogue.id)
+                        }
+                        Text("Custom codes").tag("custom")
+                    }
                     HStack {
-                        Text("Language")
+                        Text("Codes")
                         Spacer()
                         TextField("hl", text: $settings.settings.hl)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 60)
                             .textInputAutocapitalization(.never)
-                    }
-                    HStack {
-                        Text("Region")
-                        Spacer()
+                            .autocorrectionDisabled()
+                        Text("/").foregroundStyle(.secondary)
                         TextField("gl", text: $settings.settings.gl)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 60)
-                            .textInputAutocapitalization(.never)
+                            .textInputAutocapitalization(.always)
+                            .autocorrectionDisabled()
                     }
                 } header: {
                     Text("Catalogue")
                 } footer: {
-                    Text("Two-letter codes, e.g. es / MX for Spanish and Mexico, or en / US.")
+                    Text("Changes the language of titles and sections and the region whose charts YouTube Music shows, e.g. es / MX for Spanish and Mexico. Any other two-letter pair can be typed in Codes.")
                 }
 
                 Section("Appearance") {

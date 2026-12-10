@@ -29,8 +29,10 @@ Pantallas incluidas:
 - **Library**: canciones que te gustan, historial, listas propias (crear, renombrar, borrar) y
   **archivos locales** (importa un m4a/mp3 y suena offline, sin YouTube).
 - **Detalle**: álbum, artista y playlist con cabecera, "Play" y "Shuffle".
-- **Reproductor**: pantalla completa, cola reordenable, aleatorio, repetir, like, menú de canción.
-- **Ajustes**: calidad, idioma/región, color de acento, cookies, resolvedor de streams.
+- **Reproductor**: pantalla completa, cola reordenable, aleatorio, repetir, like, **letras** y menú de
+  canción.
+- **Ajustes**: calidad, catálogo por idioma/región (18 idiomas, o códigos a mano), color de acento,
+  cookies, resolvedor de streams.
 
 Además: reproducción en segundo plano, controles en la pantalla de bloqueo y en los auriculares
 (`Info.plist` → `UIBackgroundModes: audio`), mini reproductor sobre las pestañas, y **universal**:
@@ -191,8 +193,9 @@ scripts/      build-unsigned-ipa.sh (mismo .ipa que produce la CI)
 
 - Sin login OAuth: solo cookies pegadas a mano (el flujo de dispositivo de Google se puede añadir
   después).
-- Sin letras, sin descargas, sin Chromecast/AirPlay explícito (el botón de AirPlay del sistema sí
-  aparece si lo activas en `PlayerView`).
+- Las letras dependen de que YouTube Music las tenga para esa pista; si no, la pantalla lo dice.
+- Sin descargas, sin Chromecast/AirPlay explícito (el botón de AirPlay del sistema sí aparece si lo
+  activas en `PlayerView`).
 - Sin notificaciones de "nuevo lanzamiento".
 - La paginación de Home/Explore funciona, pero la de listas largas aún carga de golpe.
 - `Info.plist` deja ATS abierto (`NSAllowsArbitraryLoads`) para que un resolvedor propio por `http://`

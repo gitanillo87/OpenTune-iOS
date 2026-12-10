@@ -162,6 +162,39 @@ final class InnerTube {
         try await upNext(videoId: videoId, playlistId: "RDAMVM\(videoId)")
     }
 
+    // MARK: - Lyrics
+
+    /// The lyrics YouTube Music shows for a track, or `nil` when it has none.
+    ///
+    /// The `next` reply points at a browse id for the lyrics page, and browsing
+    /// that id returns the text inside a description shelf. That shape has
+    /// changed more than once, so every `description` in the reply is a
+    /// candidate and the longest one wins.
+    func lyrics(videoId: String) async throws -> String? {
+        let payload: [String: Any] = ["videoId": videoId, "isAudioOnly": true]
+        let next = try await post("next", body: payload)
+        guard let browseId = next["lyrics"]?["browseId"]?.stringValue,
+              !browseId.isEmpty else { return nil }
+        let page = try await post("browse", body: ["browseId": browseId])
+        return Self.bestLyrics(in: page)
+    }
+
+    private static func bestLyrics(in json: JSONValue) -> String? {
+        var candidates: [String] = []
+        for node in json.findAll("description") {
+            if let text = node.runsText?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !text.isEmpty {
+                candidates.append(text)
+            }
+        }
+        for shelf in json.findAll("musicDescriptionShelfRenderer") {
+            guard let raw = shelf["description"]?.runsText else { continue }
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { candidates.append(text) }
+        }
+        return candidates.max { $0.count < $1.count }
+    }
+
     // MARK: - Streams
 
     /// One InnerTube client that can be asked for playable audio.

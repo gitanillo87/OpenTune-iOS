@@ -83,11 +83,12 @@ puede configurar ni instrumentar.
 
 La salida es darle al reproductor un esquema que no pueda descargar él (`opentune-stream://`) y
 atender cada rango en `StreamResourceLoader` con `URLSession`, que es el cliente que sí recibe `206`.
-El reproductor pide rangos mientras suena y cada uno se reenvía al vuelo con
-`URLSession.bytes(for:)`: sigue siendo streaming, sin copia previa, con un búfer de 16 KB, y con el
-`User-Agent`/`Referer` del cliente que firmó la URL. Además desaparece `AVURLAssetHTTPHeaderFieldsKey`,
-que no es API pública. `automaticallyWaitsToMinimizeStalling` pasa a `false`: con una URL firmada,
-AVPlayer puede decidir que nunca hay búfer suficiente y no arrancar jamás.
+El reproductor pide rangos mientras suena y cada uno se reenvía al vuelo: sigue siendo streaming, sin
+copia previa, y con el `User-Agent`/`Referer` del cliente que firmó la URL. Además desaparece
+`AVURLAssetHTTPHeaderFieldsKey`, que no es API pública. `automaticallyWaitsToMinimizeStalling` pasa a
+`false`: con una URL firmada, AVPlayer puede decidir que nunca hay búfer suficiente y no arrancar
+jamás. (La lectura inicial era con `URLSession.bytes(for:)` y 16 KB; la sección de 0.1.8 cuenta por qué
+se cambió a ventanas con `data(for:)`.)
 
 El diagnóstico ahora imprime `timeControlStatus`, `reasonForWaitingToPlay`, segundos en búfer,
 `isPlaybackLikelyToKeepUp` e `isPlaybackBufferEmpty`, y si no arranca **reproduce la misma canción
@@ -152,10 +153,47 @@ Detalles de la implementación:
 - `AppSettings` ahora se decodifica campo a campo (`decodeIfPresent`): con el `Codable` sintetizado,
   añadir un ajuste hacía fallar la decodificación y se perdían las cookies pegadas al actualizar.
 
+## 0.1.8: el rango que no se servía y el botón que parpadeaba
+
+El diagnóstico de un iPad con una pista que no arrancaba («Dentro del cocotero», Mario Kart Wii) dio
+tres líneas que, juntas, explican el fallo:
+
+```
+route: youtube
+GET: HTTP 206 · 2048 B · audio/mp4 · bytes 0-2047/2284183
+loader item: still status 0 after 6 s
+loader: 3 range request(s), 0 KB served · last problem: … (NSURLErrorDomain error -1011.)
+```
+
+El `GET` del diagnóstico usa `URLSession.data(for:)` con `Range: bytes=0-2047` y recibe `206`. El
+cargador usaba `URLSession.bytes(for:)` y consumía **byte a byte**; con esa lectura las tres peticiones
+del reproductor terminaban en `NSURLErrorBadServerResponse` (-1011) sin entregar un solo byte, así que
+el `AVPlayerItem` se quedaba en `status 0` y el reloj en cero.
+
+Medido con Python contra un `googlevideo` real, **todas** las variantes de `Range` (`bytes=0-`,
+`bytes=0-2047`, `bytes=0-1048575`, `bytes=1000000-`) responden `206`: el rango no era el problema, el
+modo de lectura sí. `StreamResourceLoader` ahora pide **ventanas acotadas** con `data(for:)` —64 KB la
+primera, 256 KB las siguientes— y responde cada una en cuanto llega. Sigue siendo streaming (el
+reproductor pide mientras suena, no hay copia previa) y la memoria queda en una ventana. Si el host
+ignora `Range` y contesta `200` con el archivo entero, se recorta al desplazamiento ya servido.
+
+El parpadeo del botón era otra cosa: `isBuffering` e `isPlaying` se ponían a mano alrededor de cada
+paso, y el respaldo cargador → directo los borraba y volvía a poner en el mismo instante. Ahora
+`PlayerEngine` observa `AVPlayer.timeControlStatus`: el icono enseña la intención (`isPlaying`) y el
+spinner es `isBuffering` (aún no hay audio) o `isStalled` (el reproductor espera a mitad de pista).
+`isBuffering` solo se apaga cuando el reloj avanza de verdad.
+
+También en 0.1.8:
+
+- **Catalogue**: un selector con 18 idiomas (`hl`/`gl`) para títulos y listas de YouTube Music; los
+  códigos a mano siguen disponibles para cualquier otro par.
+- **Letras**: el botón «Lyrics» del reproductor abre `next`, toma el `browseId` de `lyrics` y muestra
+  el texto que devuelve `browse` (el candidato más largo entre los `description`, porque la forma del
+  renderer cambia). Si el tema no tiene letras, lo dice.
+
 ## Pendiente
 
 - Login con el flujo de dispositivo de Google (cookies automáticas).
-- Letras (browse del `lyrics` id que llega en `next`).
 - Descarga offline y AirPlay explícito.
 - Tests de parser con respuestas grabadas en `Tests/Fixtures`.
 
