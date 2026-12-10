@@ -128,7 +128,7 @@ struct SettingsView: View {
                         TextField("gl", text: $settings.settings.gl)
                             .multilineTextAlignment(.trailing)
                             .frame(width: 60)
-                            .textInputAutocapitalization(.always)
+                            .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
                     }
                 } header: {
