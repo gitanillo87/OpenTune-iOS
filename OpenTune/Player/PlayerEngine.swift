@@ -56,6 +56,7 @@ final class PlayerEngine: ObservableObject {
     /// Whether the current item is being fetched by AVPlayer itself, instead of
     /// through `StreamResourceLoader`.
     private var loadedDirectly = false
+    private var lastSeekTime: Date?
 
     init(settings: SettingsStore, library: LibraryStore) {
         self.settings = settings
@@ -186,25 +187,27 @@ final class PlayerEngine: ObservableObject {
         guard seconds.isFinite else { return }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
         let wasPlaying = isPlaying
+        lastSeekTime = Date()
         position = clamped
-        let target = CMTime(seconds: clamped, preferredTimescale: 600)
         watchdogTask?.cancel()
+        player.currentItem?.cancelPendingSeeks()
         if wasPlaying {
             isBuffering = true
+            isStalled = false
         }
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
         // Move the clock now so the slider does not jump back while the loader
         // serves the new range; the player completes the seek on its own.
         player.seek(to: target) { [weak self] finished in
             Task { @MainActor in
                 guard let self else { return }
-                guard finished, wasPlaying, self.isPlaying else { return }
+                guard finished else { return }
+                guard wasPlaying, self.isPlaying else { return }
                 self.player.play()
-                if let song = self.current {
-                    self.startWatchdog(for: song)
-                }
             }
         }
         if wasPlaying {
+            activateAudioSession()
             player.play()
         }
         updateNowPlaying()
@@ -379,26 +382,30 @@ final class PlayerEngine: ObservableObject {
     /// the other transport; after twelve it says why, with what the loader did.
     private func startWatchdog(for song: Song) {
         watchdogTask?.cancel()
+        let startedAt = Date()
         watchdogTask = Task { [weak self] in
-            for attempt in 0..<3 {
-                try? await Task.sleep(nanoseconds: 4_000_000_000)
+            var lastTime: Double = -1
+            for _ in 0..<8 {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
                 guard let self, !Task.isCancelled else { return }
                 guard self.current?.id == song.id, self.isPlaying else { return }
                 let now = self.player.currentTime().seconds
-                let started = self.player.timeControlStatus == .playing
-                    && now.isFinite && now > 0.2
-                // After a seek the clock can sit at the target position while
-                // the loader serves the new range; that's buffering, not a dead
-                // track, so don't reload the whole item and lose the seek.
-                let bufferingAfterSeek = now.isFinite && now > 1.0
-                if started || bufferingAfterSeek { return }
-                if attempt == 0, !self.loadedDirectly, song.localPath == nil {
-                    // The loader handed nothing the player would consume. Let
-                    // the player fetch the same URL itself before giving up.
+                let progressing = now.isFinite && now > 0.2 && now > lastTime + 0.1
+                if progressing { return }
+                lastTime = now.isFinite ? now : lastTime
+
+                // Give seeks time: the loader must fetch a new range.
+                if let seek = self.lastSeekTime, Date().timeIntervalSince(seek) < 15 {
+                    continue
+                }
+                // Initial start: try the other transport once, then wait longer.
+                let elapsed = Date().timeIntervalSince(startedAt)
+                if elapsed < 9, !self.loadedDirectly, song.localPath == nil {
                     self.load(index: self.index, autoplay: true, direct: true)
                     return
                 }
-                if attempt < 2 { continue }
+                if elapsed < 20 { continue }
+
                 let waiting = self.player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
                 let status = self.player.currentItem?.status.rawValue ?? -99
                 self.isPlaying = false
@@ -406,6 +413,7 @@ final class PlayerEngine: ObservableObject {
                 self.isStalled = false
                 self.errorMessage = self.player.currentItem?.error?.localizedDescription
                     ?? "The audio never started (item status \(status), waiting for: \(waiting)). Loader: \(StreamResourceLoader.shared.report()). If the ring/silent switch is on, turn it off."
+                return
             }
         }
     }

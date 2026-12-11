@@ -121,20 +121,16 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
         var remaining = (!wantsEverything && asked > 0) ? Int64(asked) : Int64.max
         var offset = start
         var first = true
-        // For an open-ended request, serve a bounded amount and finish; the
-        // player asks again when it needs more. This keeps seeks responsive
-        // because old requests can be cancelled between chunks.
-        let maxPerRequest: Int64 = (!wantsEverything && asked > 0) ? remaining : 1_048_576
-        var servedThisRequest: Int64 = 0
         do {
             // The player asks for the last bytes it has plus more while it
             // plays, so its own range is forwarded window by window: playback
             // stays progressive, nothing is downloaded first, and memory stays
-            // at one window instead of one response per track.
-            while remaining > 0, servedThisRequest < maxPerRequest {
+            // at one window instead of one response per track. Seek
+            // responsiveness comes from cancellation (didCancel stops the task).
+            while remaining > 0 {
                 if Task.isCancelled { return }
                 let window = first ? Self.firstWindow : Self.laterWindow
-                let length = min(min(remaining, Int64(window)), maxPerRequest - servedThisRequest)
+                let length = min(remaining, Int64(window))
                 let (data, http) = try await fetch(source: source, from: offset, length: length)
                 if first {
                     fill(request.contentInformationRequest, from: http)
@@ -160,7 +156,6 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
                 }
                 let delivered = Int64(payload.count)
                 offset += delivered
-                servedThisRequest += delivered
                 if remaining != Int64.max { remaining -= delivered }
                 // A 200 means the host sent the whole file, not the window.
                 if http.statusCode == 200 { break }
