@@ -185,10 +185,28 @@ final class PlayerEngine: ObservableObject {
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
+        let wasPlaying = isPlaying
         position = clamped
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        watchdogTask?.cancel()
+        if wasPlaying {
+            isBuffering = true
+        }
         // Move the clock now so the slider does not jump back while the loader
         // serves the new range; the player completes the seek on its own.
-        player.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
+        player.seek(to: target) { [weak self] finished in
+            Task { @MainActor in
+                guard let self else { return }
+                guard finished, wasPlaying, self.isPlaying else { return }
+                self.player.play()
+                if let song = self.current {
+                    self.startWatchdog(for: song)
+                }
+            }
+        }
+        if wasPlaying {
+            player.play()
+        }
         updateNowPlaying()
     }
 
@@ -366,9 +384,14 @@ final class PlayerEngine: ObservableObject {
                 try? await Task.sleep(nanoseconds: 4_000_000_000)
                 guard let self, !Task.isCancelled else { return }
                 guard self.current?.id == song.id, self.isPlaying else { return }
+                let now = self.player.currentTime().seconds
                 let started = self.player.timeControlStatus == .playing
-                    && self.player.currentTime().seconds > 0.2
-                if started { return }
+                    && now.isFinite && now > 0.2
+                // After a seek the clock can sit at the target position while
+                // the loader serves the new range; that's buffering, not a dead
+                // track, so don't reload the whole item and lose the seek.
+                let bufferingAfterSeek = now.isFinite && now > 1.0
+                if started || bufferingAfterSeek { return }
                 if attempt == 0, !self.loadedDirectly, song.localPath == nil {
                     // The loader handed nothing the player would consume. Let
                     // the player fetch the same URL itself before giving up.

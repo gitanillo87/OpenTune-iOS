@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct OpenTuneApp: App {
+struct MierdifyApp: App {
     @StateObject private var app = AppState()
 
     var body: some Scene {

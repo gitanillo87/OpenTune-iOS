@@ -173,10 +173,23 @@ final class InnerTube {
     func lyrics(videoId: String) async throws -> String? {
         let payload: [String: Any] = ["videoId": videoId, "isAudioOnly": true]
         let next = try await post("next", body: payload)
-        guard let browseId = next["lyrics"]?["browseId"]?.stringValue,
-              !browseId.isEmpty else { return nil }
+        guard let browseId = Self.lyricsBrowseId(in: next) else { return nil }
         let page = try await post("browse", body: ["browseId": browseId])
         return Self.bestLyrics(in: page)
+    }
+
+    /// Finds the lyrics browse endpoint in a `next` response. Newer responses
+    /// expose it as the lyrics tab (`MPLY...`, page type TRACK_LYRICS); older
+    /// ones put a `lyrics` key at the top level.
+    private static func lyricsBrowseId(in json: JSONValue) -> String? {
+        if let direct = json["lyrics"]?["browseId"]?.stringValue, !direct.isEmpty {
+            return direct
+        }
+        for endpoint in json.findAll("browseEndpoint") {
+            guard let id = endpoint["browseId"]?.stringValue, id.hasPrefix("MPLY") else { continue }
+            return id
+        }
+        return nil
     }
 
     private static func bestLyrics(in json: JSONValue) -> String? {
@@ -193,6 +206,76 @@ final class InnerTube {
             if !text.isEmpty { candidates.append(text) }
         }
         return candidates.max { $0.count < $1.count }
+    }
+
+    /// Fallback lyrics from LRCLIB (open, no key). Used when YouTube Music has
+    /// no lyrics page for the track.
+    func lyricsFromLRCLIB(title: String, artist: String, duration: Int?) async throws -> String? {
+        let cleanArtist = artist.split(separator: ",").first.map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? artist
+        var components = URLComponents(string: "https://lrclib.net/api/get")
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "artist_name", value: cleanArtist),
+            URLQueryItem(name: "track_name", value: title),
+        ]
+        if let duration { items.append(URLQueryItem(name: "duration", value: String(duration))) }
+        components?.queryItems = items
+        if let url = components?.url, let text = try await Self.fetchLRCLIBLyrics(url: url) {
+            return text
+        }
+
+        var search = URLComponents(string: "https://lrclib.net/api/search")
+        search?.queryItems = [
+            URLQueryItem(name: "artist_name", value: cleanArtist),
+            URLQueryItem(name: "track_name", value: title),
+        ]
+        guard let searchURL = search?.url else { return nil }
+        var request = URLRequest(url: searchURL)
+        request.timeoutInterval = 15
+        request.setValue("Mierdify/0.1 (https://github.com/gitanillo87/OpenTune-iOS)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        let json = try JSONValue.decode(data)
+        guard let results = json.arrayValue else { return nil }
+        for item in results {
+            if let plain = item["plainLyrics"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !plain.isEmpty {
+                return plain
+            }
+            if let synced = item["syncedLyrics"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !synced.isEmpty {
+                return Self.stripLRC(synced)
+            }
+        }
+        return nil
+    }
+
+    private static func fetchLRCLIBLyrics(url: URL) async throws -> String? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue("Mierdify/0.1 (https://github.com/gitanillo87/OpenTune-iOS)", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        let json = try JSONValue.decode(data)
+        if let plain = json["plainLyrics"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !plain.isEmpty {
+            return plain
+        }
+        if let synced = json["syncedLyrics"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !synced.isEmpty {
+            return stripLRC(synced)
+        }
+        return nil
+    }
+
+    private static func stripLRC(_ text: String) -> String {
+        text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+            let s = String(line)
+            guard let close = s.firstIndex(of: "]"), s.first == "[" else { return s }
+            let tag = s[s.index(after: s.startIndex)..<close]
+            if tag.first?.isNumber == true {
+                return String(s[s.index(after: close)...]).trimmingCharacters(in: .whitespaces)
+            }
+            return s
+        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: - Streams

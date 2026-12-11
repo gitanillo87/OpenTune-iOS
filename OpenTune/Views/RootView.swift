@@ -13,28 +13,28 @@ struct RootView: View {
                     HomeView()
                         .mediaDestinations()
                 }
-                .tabItem { Label("Home", systemImage: "house.fill") }
+                .tabItem { Label("Inicio", systemImage: "house.fill") }
                 .tag(0)
 
                 NavigationStack {
                     ExploreView()
                         .mediaDestinations()
                 }
-                .tabItem { Label("Explore", systemImage: "square.grid.2x2.fill") }
+                .tabItem { Label("Explorar", systemImage: "square.grid.2x2.fill") }
                 .tag(1)
 
                 NavigationStack {
                     SearchView()
                         .mediaDestinations()
                 }
-                .tabItem { Label("Search", systemImage: "magnifyingglass") }
+                .tabItem { Label("Buscar", systemImage: "magnifyingglass") }
                 .tag(2)
 
                 NavigationStack {
                     LibraryView()
                         .mediaDestinations()
                 }
-                .tabItem { Label("Library", systemImage: "books.vertical.fill") }
+                .tabItem { Label("Biblioteca", systemImage: "books.vertical.fill") }
                 .tag(3)
             }
             .safeAreaInset(edge: .bottom) {

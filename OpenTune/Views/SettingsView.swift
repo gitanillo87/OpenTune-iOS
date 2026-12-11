@@ -94,7 +94,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Streams")
                 } footer: {
-                    Text("Resolver example: https://my-host/audio/{id} — {id} is replaced by the video id.\n\nIf YouTube answers “Sign in to confirm you're not a bot”, open YouTube cookies and paste a cookies.txt export for youtube.com. They are sent to YouTube only, and only when a track is resolved.")
+                    Text("Ejemplo de resolvedor: https://mi-host/audio/{id} ? {id} se sustituye por el id del v?deo.\n\nSi YouTube responde \"Sign in to confirm you're not a bot\", abre Cookies de YouTube y pega una exportaci?n cookies.txt para youtube.com. Solo se env?an a YouTube, y ?nicamente al resolver una pista.")
                 }
 
                 Section {
@@ -106,7 +106,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Relay")
                 } footer: {
-                    Text("“Confirm you're not a bot” is asked of the address that requests the track, and it can follow you from one network to another. With this on, the app asks a public Invidious instance instead: the instance gets the audio URL from its own address and this device keeps streaming the bytes. It never downloads the song first. The instance can see which video is played, so turn it off if you would rather not; your own instance can be added above.")
+                    Text("\"Confirm you're not a bot\" se pide a la direcci?n que solicita la pista, y puede seguirte al cambiar de red. Con esto activado, la app pregunta a una instancia p?blica de Invidious: la instancia obtiene la URL de audio desde su propia direcci?n y este dispositivo sigue haciendo streaming de los bytes. Nunca descarga la canci?n antes. La instancia puede ver qu? v?deo se reproduce, as? que desact?valo si prefieres no usarlo; arriba puedes a?adir tu propia instancia.")
                 }
 
                 Section {

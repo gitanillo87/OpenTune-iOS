@@ -65,7 +65,7 @@ struct PageFeed: View {
             Text(timeGreeting)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-            Text("OpenTune")
+            Text("Mierdify")
                 .font(.largeTitle.weight(.heavy))
         }
         .padding(.horizontal, 16)
@@ -146,7 +146,7 @@ struct PageFeed: View {
 
 struct HomeView: View {
     var body: some View {
-        PageFeed(title: "OpenTune", greeting: true) {
+        PageFeed(title: "Mierdify", greeting: true) {
             try await InnerTube.shared.home()
         }
     }

@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The lyrics YouTube Music shows for the current track, fetched when the
-/// sheet opens so nothing is asked for until someone wants to read them.
+/// Letras de la pista actual: primero YouTube Music, y si no hay, LRCLIB.
 struct LyricsView: View {
     let song: Song
     @Environment(\.dismiss) private var dismiss
@@ -35,7 +34,7 @@ struct LyricsView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        Text(message ?? "YouTube Music has no lyrics for this track.")
+                        Text(message ?? "No hay letras disponibles para esta canci?n.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,11 +42,11 @@ struct LyricsView: View {
                 }
                 .padding(20)
             }
-            .navigationTitle("Lyrics")
+            .navigationTitle("Letras")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Listo") { dismiss() }
                 }
             }
         }
@@ -61,13 +60,29 @@ struct LyricsView: View {
         text = nil
         message = nil
         do {
-            let lyrics = try await InnerTube.shared.lyrics(videoId: song.id)
-            text = lyrics
-            if lyrics == nil {
-                message = "YouTube Music has no lyrics for this track."
+            if let lyrics = try await InnerTube.shared.lyrics(videoId: song.id), !lyrics.isEmpty {
+                text = lyrics
+            } else if let fallback = try await InnerTube.shared.lyricsFromLRCLIB(
+                title: song.title,
+                artist: song.artistLine,
+                duration: song.duration
+            ), !fallback.isEmpty {
+                text = fallback
+            } else {
+                message = "No hay letras disponibles para esta canci?n."
             }
         } catch {
-            message = error.localizedDescription
+            if Task.isCancelled { return }
+            // Last chance: LRCLIB may still work even if YouTube lookup failed.
+            if let fallback = try? await InnerTube.shared.lyricsFromLRCLIB(
+                title: song.title,
+                artist: song.artistLine,
+                duration: song.duration
+            ), !fallback.isEmpty {
+                text = fallback
+            } else {
+                message = "No se pudieron cargar las letras."
+            }
         }
         loading = false
     }

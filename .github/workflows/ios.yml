@@ -23,8 +23,8 @@ jobs:
     permissions:
       contents: write
     env:
-      PROJECT: OpenTune.xcodeproj
-      SCHEME: OpenTune
+      PROJECT: Mierdify.xcodeproj
+      SCHEME: Mierdify
 
     steps:
       - name: Check out
@@ -73,8 +73,8 @@ jobs:
       - name: Upload the IPA
         uses: actions/upload-artifact@v4
         with:
-          name: OpenTune-unsigned-ipa
-          path: build/OpenTune-unsigned.ipa
+          name: Mierdify-unsigned-ipa
+          path: build/Mierdify-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
 
@@ -82,5 +82,5 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/OpenTune-unsigned.ipa
+          files: build/Mierdify-unsigned.ipa
           generate_release_notes: true

@@ -1,16 +1,16 @@
-name: OpenTune
+name: Mierdify
 options:
-  bundleIdPrefix: com.opentune
+  bundleIdPrefix: com.mierdify
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.9"
-    CURRENT_PROJECT_VERSION: "10"
+    MARKETING_VERSION: "0.1.10"
+    CURRENT_PROJECT_VERSION: "11"
     INFOPLIST_FILE: OpenTune/Info.plist
-    PRODUCT_BUNDLE_IDENTIFIER: com.opentune.ios
+    PRODUCT_BUNDLE_IDENTIFIER: com.mierdify.ios
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     CODE_SIGN_STYLE: Automatic
@@ -18,7 +18,7 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     SWIFT_EMIT_LOC_STRINGS: YES
 targets:
-  OpenTune:
+  Mierdify:
     type: application
     platform: iOS
     sources:
@@ -32,10 +32,10 @@ targets:
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         GENERATE_INFOPLIST_FILE: NO
 schemes:
-  OpenTune:
+  Mierdify:
     build:
       targets:
-        OpenTune: all
+        Mierdify: all
     run:
       config: Debug
     archive:

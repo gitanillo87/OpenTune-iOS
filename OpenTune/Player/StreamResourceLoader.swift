@@ -121,15 +121,20 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
         var remaining = (!wantsEverything && asked > 0) ? Int64(asked) : Int64.max
         var offset = start
         var first = true
+        // For an open-ended request, serve a bounded amount and finish; the
+        // player asks again when it needs more. This keeps seeks responsive
+        // because old requests can be cancelled between chunks.
+        let maxPerRequest: Int64 = (!wantsEverything && asked > 0) ? remaining : 1_048_576
+        var servedThisRequest: Int64 = 0
         do {
             // The player asks for the last bytes it has plus more while it
             // plays, so its own range is forwarded window by window: playback
             // stays progressive, nothing is downloaded first, and memory stays
             // at one window instead of one response per track.
-            while remaining > 0 {
+            while remaining > 0, servedThisRequest < maxPerRequest {
                 if Task.isCancelled { return }
                 let window = first ? Self.firstWindow : Self.laterWindow
-                let length = min(remaining, Int64(window))
+                let length = min(min(remaining, Int64(window)), maxPerRequest - servedThisRequest)
                 let (data, http) = try await fetch(source: source, from: offset, length: length)
                 if first {
                     fill(request.contentInformationRequest, from: http)
@@ -147,16 +152,19 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
                     payload = payload.subdata(in: skip..<payload.count)
                 }
                 if remaining != Int64.max {
-                    payload = payload.prefix(Int(min(remaining, Int64(payload.count))))
+                    payload = Data(payload.prefix(Int(min(remaining, Int64(payload.count)))))
                 }
                 if !payload.isEmpty {
                     noteServed(payload.count)
                     ask.respond(with: payload)
                 }
-                offset += Int64(payload.count)
-                if remaining != Int64.max { remaining -= Int64(payload.count) }
+                let delivered = Int64(payload.count)
+                offset += delivered
+                servedThisRequest += delivered
+                if remaining != Int64.max { remaining -= delivered }
                 // A 200 means the host sent the whole file, not the window.
                 if http.statusCode == 200 { break }
+                if delivered == 0 { break }
             }
             request.finishLoading()
         } catch {
@@ -176,12 +184,23 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     private func fetch(source: PlaybackSource,
                        from offset: Int64,
                        length: Int64) async throws -> (Data, HTTPURLResponse) {
-        do {
-            return try await fetchOnce(source: source, from: offset, length: length)
-        } catch let error as URLError where !Task.isCancelled
-            && (error.code == .badServerResponse || error.code == .networkConnectionLost) {
-            return try await fetchOnce(source: source, from: offset, length: length)
+        let transient: Set<URLError.Code> = [
+            .badServerResponse, .networkConnectionLost, .timedOut,
+            .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+            .notConnectedToInternet,
+        ]
+        var lastError: Error?
+        for attempt in 0..<3 {
+            do {
+                return try await fetchOnce(source: source, from: offset, length: length)
+            } catch let error as URLError where !Task.isCancelled && transient.contains(error.code) {
+                lastError = error
+                if attempt < 2 {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+            }
         }
+        throw lastError ?? URLError(.unknown)
     }
 
     private func fetchOnce(source: PlaybackSource,

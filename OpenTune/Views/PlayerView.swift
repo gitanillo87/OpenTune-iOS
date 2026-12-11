@@ -39,8 +39,8 @@ struct PlayerView: View {
                     bottomBar(song)
                 } else {
                     EmptyState(symbol: "music.note",
-                               title: "Nothing playing",
-                               message: "Pick a song from Home, Search or your Library.")
+                               title: "Nada en reproducci?n",
+                               message: "Elige una canci?n desde Inicio, Buscar o tu Biblioteca.")
                     Spacer()
                 }
             }
@@ -82,16 +82,16 @@ struct PlayerView: View {
                     .frame(width: 38, height: 38)
                     .background(Color.white.opacity(0.12), in: Circle())
             }
-            .accessibilityLabel("Close player")
+            .accessibilityLabel("Cerrar reproductor")
 
             Spacer()
 
             VStack(spacing: 1) {
-                Text("PLAYING FROM")
+                Text("REPRODUCIENDO DESDE")
                     .font(.system(size: 9, weight: .bold))
                     .tracking(1.2)
                     .foregroundStyle(.white.opacity(0.55))
-                Text(player.repeatMode == .one ? "Repeat one" : "Your queue")
+                Text(player.repeatMode == .one ? "Repetir una" : "Tu cola")
                     .font(.caption.weight(.semibold))
             }
 
@@ -138,7 +138,7 @@ struct PlayerView: View {
 
     private func errorHint(_ message: String) -> some View {
         VStack(spacing: 6) {
-            Text("Playback unavailable")
+            Text("No se puede reproducir")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(.orange)
             Text(message)
@@ -148,10 +148,10 @@ struct PlayerView: View {
                 .lineLimit(10)
                 .textSelection(.enabled)
             HStack(spacing: 14) {
-                Button("Copy error") {
+                Button("Copiar error") {
                     UIPasteboard.general.string = message
                 }
-                Button("Open playback settings") {
+                Button("Abrir ajustes de reproducci�n") {
                     dismiss()
                     app.showSettings = true
                 }
@@ -170,18 +170,16 @@ struct PlayerView: View {
             Slider(
                 value: Binding(
                     get: { isScrubbing ? scrubValue : min(player.position, max(totalDuration, 1)) },
-                    set: { newValue in
-                        if !isScrubbing { isScrubbing = true }
-                        scrubValue = newValue
-                    }
+                    set: { scrubValue = $0 }
                 ),
                 in: 0...max(totalDuration, 1),
                 onEditingChanged: { editing in
                     if editing {
+                        scrubValue = player.position
                         isScrubbing = true
                     } else {
-                        isScrubbing = false
                         player.seek(to: scrubValue)
+                        isScrubbing = false
                     }
                 }
             )
@@ -209,14 +207,14 @@ struct PlayerView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(player.isShuffleOn ? Color.white : Color.white.opacity(0.45))
             }
-            .accessibilityLabel("Shuffle")
+            .accessibilityLabel("Aleatorio")
 
             Button {
                 player.previous()
             } label: {
                 Image(systemName: "backward.fill").font(.system(size: 26))
             }
-            .accessibilityLabel("Previous")
+            .accessibilityLabel("Anterior")
 
             Button {
                 player.togglePlayPause()
@@ -233,14 +231,14 @@ struct PlayerView: View {
                     }
                 }
             }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+            .accessibilityLabel(player.isPlaying ? "Pausar" : "Reproducir")
 
             Button {
                 player.next()
             } label: {
                 Image(systemName: "forward.fill").font(.system(size: 26))
             }
-            .accessibilityLabel("Next")
+            .accessibilityLabel("Siguiente")
 
             Button {
                 player.cycleRepeat()
@@ -249,7 +247,7 @@ struct PlayerView: View {
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(player.repeatMode.isActive ? Color.white : Color.white.opacity(0.45))
             }
-            .accessibilityLabel("Repeat")
+            .accessibilityLabel("Repetir")
         }
         .foregroundStyle(.white)
         .padding(.top, 6)
@@ -264,7 +262,7 @@ struct PlayerView: View {
                     .font(.system(size: 19))
                     .foregroundStyle(library.isLiked(song) ? app.settings.accent : .white.opacity(0.7))
             }
-            .accessibilityLabel("Like")
+            .accessibilityLabel("Me gusta")
 
             Spacer()
 
@@ -273,7 +271,7 @@ struct PlayerView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "list.bullet")
-                    Text("Queue")
+                    Text("Cola")
                         .font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(.white.opacity(0.8))
@@ -286,12 +284,12 @@ struct PlayerView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "quote.bubble")
-                    Text("Lyrics")
+                    Text("Letras")
                         .font(.caption.weight(.semibold))
                 }
                 .foregroundStyle(.white.opacity(0.8))
             }
-            .accessibilityLabel("Lyrics")
+            .accessibilityLabel("Letras")
         }
         .padding(.bottom, 8)
     }
@@ -308,7 +306,7 @@ struct QueueView: View {
         NavigationStack {
             List {
                 if player.queue.isEmpty {
-                    Text("The queue is empty.")
+                    Text("La cola est� vac�a.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, song in
@@ -351,11 +349,11 @@ struct QueueView: View {
                     }
                 }
             }
-            .navigationTitle("Queue")
+            .navigationTitle("Cola")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Done") { dismiss() }
+                    Button("Listo") { dismiss() }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     EditButton()

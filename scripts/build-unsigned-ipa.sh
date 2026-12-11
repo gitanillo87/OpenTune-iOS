@@ -29,11 +29,11 @@ xcodegen generate
 # Archive without signing. CODE_SIGNING_ALLOWED=NO keeps the build from asking
 # for a certificate or a provisioning profile.
 xcodebuild \
-  -project OpenTune.xcodeproj \
-  -scheme OpenTune \
+  -project Mierdify.xcodeproj \
+  -scheme Mierdify \
   -configuration Release \
   -destination 'generic/platform=iOS' \
-  -archivePath build/OpenTune.xcarchive \
+  -archivePath build/Mierdify.xcarchive \
   CODE_SIGNING_ALLOWED=NO \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
@@ -41,16 +41,17 @@ xcodebuild \
   PROVISIONING_PROFILE_SPECIFIER="" \
   archive
 
-app="build/OpenTune.xcarchive/Products/Applications/OpenTune.app"
+app="build/Mierdify.xcarchive/Products/Applications/Mierdify.app"
 if [ ! -d "$app" ]; then
   echo "The archive did not produce $app" >&2
   exit 1
 fi
 
-rm -rf build/Payload build/OpenTune-unsigned.ipa
+rm -rf build/Payload build/Mierdify-unsigned.ipa
 mkdir -p build/Payload
 cp -R "$app" build/Payload/
-( cd build && zip -qry OpenTune-unsigned.ipa Payload )
+( cd build && zip -qry Mierdify-unsigned.ipa Payload )
 
 echo
-echo "IPA: $(pwd)/build/OpenTune-unsigned.ipa ($(du -h build/OpenTune-unsigned.ipa | cut -f1))"
+echo "IPA: $(pwd)/build/Mierdify-unsigned.ipa ($(du -h build/Mierdify-unsigned.ipa | cut -f1))"
+
