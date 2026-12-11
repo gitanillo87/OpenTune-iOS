@@ -429,7 +429,7 @@ struct MiniPlayer: View {
 
     private func subtitle(for song: Song) -> String {
         guard let message = player.errorMessage else { return song.artistLine }
-        return "Cannot play: \(message)"
+        return "No se puede reproducir: \(message)"
     }
 
     private var subtitleColor: Color {

@@ -41,7 +41,7 @@ struct SearchView: View {
                 } else if !isLoading {
                     EmptyState(symbol: "music.note.list",
                                title: "Find something to play",
-                               message: "Search YouTube Music's catalogue by song, album, artist or playlist.")
+                               message: "Busca en el cat?logo de YouTube Music por canci?n, ?lbum, artista o lista.")
                 }
             }
             .padding(.vertical, 8)

@@ -204,6 +204,9 @@ final class PlayerEngine: ObservableObject {
                 guard finished else { return }
                 guard wasPlaying, self.isPlaying else { return }
                 self.player.play()
+                if let song = self.current {
+                    self.startWatchdog(for: song)
+                }
             }
         }
         if wasPlaying {
