@@ -29,26 +29,26 @@ struct SearchView: View {
                 } else if let page {
                     if page.shelves.isEmpty {
                         EmptyState(symbol: "magnifyingglass",
-                                   title: "No results",
-                                   message: "Try another spelling or a different filter.")
+                                   title: "Sin resultados",
+                                   message: "Prueba con otra forma de escribirlo o con otro filtro.")
                     } else {
                         ForEach(page.shelves) { shelf in
                             ShelfView(shelf: shelf)
                         }
                     }
                 } else if !isLoading, submitted {
-                    EmptyState(symbol: "magnifyingglass", title: "Nothing found")
+                    EmptyState(symbol: "magnifyingglass", title: "No se encontró nada")
                 } else if !isLoading {
                     EmptyState(symbol: "music.note.list",
-                               title: "Find something to play",
-                               message: "Busca en el cat?logo de YouTube Music por canci?n, ?lbum, artista o lista.")
+                               title: "Busca algo para escuchar",
+                               message: "Busca en el catálogo de YouTube Music por canción, álbum, artista o lista.")
                 }
             }
             .padding(.vertical, 8)
         }
-        .navigationTitle("Search")
+        .navigationTitle("Buscar")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Songs, albums, artists")
+                    prompt: "Canciones, álbumes, artistas")
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()
         .onSubmit(of: .search) { Task { await search() } }

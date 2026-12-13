@@ -10,7 +10,7 @@ enum AudioQuality: String, Codable, CaseIterable, Identifiable {
     var label: String {
         switch self {
         case .normal: return "Normal (≈128 kbps)"
-        case .high: return "High (≈256 kbps)"
+        case .high: return "Alta (≈256 kbps)"
         }
     }
 }

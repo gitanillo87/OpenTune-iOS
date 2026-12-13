@@ -16,26 +16,26 @@ struct LibraryView: View {
                 NavigationLink(value: LibraryRoute.liked) {
                     LibraryRow(symbol: "heart.fill",
                                color: .pink,
-                               title: "Liked songs",
-                               detail: "\(library.likedSongs.count) songs")
+                               title: "Me gusta",
+                               detail: "\(library.likedSongs.count) canciones")
                 }
                 NavigationLink(value: LibraryRoute.recent) {
                     LibraryRow(symbol: "clock.fill",
                                color: .orange,
-                               title: "Recently played",
-                               detail: "\(library.recent.count) songs")
+                               title: "Reproducidas",
+                               detail: "\(library.recent.count) canciones")
                 }
                 NavigationLink(value: LibraryRoute.local) {
                     LibraryRow(symbol: "folder.fill",
                                color: .teal,
-                               title: "Local files",
-                               detail: "\(library.localSongs.count) songs")
+                               title: "Archivos locales",
+                               detail: "\(library.localSongs.count) canciones")
                 }
             }
 
             Section {
                 if library.playlists.isEmpty {
-                    Text("No playlists yet. Tap + to make one.")
+                    Text("Todavía no hay listas. Toca + para crear una.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 } else {
@@ -44,7 +44,7 @@ struct LibraryView: View {
                             LibraryRow(symbol: "music.note.list",
                                        color: app.settings.accent,
                                        title: playlist.name,
-                                       detail: "\(playlist.songs.count) songs")
+                                       detail: "\(playlist.songs.count) canciones")
                         }
                     }
                     .onDelete { offsets in
@@ -56,11 +56,11 @@ struct LibraryView: View {
                     }
                 }
             } header: {
-                Text("Playlists")
+                Text("Listas")
             }
         }
         .listStyle(.insetGrouped)
-        .navigationTitle("Library")
+        .navigationTitle("Biblioteca")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
@@ -68,17 +68,17 @@ struct LibraryView: View {
                         newPlaylistName = ""
                         isCreatingPlaylist = true
                     } label: {
-                        Label("New playlist", systemImage: "music.note.list")
+                        Label("Nueva lista", systemImage: "music.note.list")
                     }
                     Button {
                         isImporting = true
                     } label: {
-                        Label("Import audio file", systemImage: "square.and.arrow.down")
+                        Label("Importar archivo de audio", systemImage: "square.and.arrow.down")
                     }
                 } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("Add")
+                .accessibilityLabel("Añadir")
             }
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
@@ -87,17 +87,17 @@ struct LibraryView: View {
                 guard let url = urls.first else { return }
                 Task {
                     if await library.importAudio(from: url) == nil {
-                        importError = "That file could not be copied into the app."
+                        importError = "No se pudo copiar ese archivo a la app."
                     }
                 }
             case let .failure(error):
                 importError = error.localizedDescription
             }
         }
-        .alert("New playlist", isPresented: $isCreatingPlaylist) {
-            TextField("Name", text: $newPlaylistName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
+        .alert("Nueva lista", isPresented: $isCreatingPlaylist) {
+            TextField("Nombre", text: $newPlaylistName)
+            Button("Cancelar", role: .cancel) {}
+            Button("Crear") {
                 _ = library.createPlaylist(named: newPlaylistName)
             }
         }
@@ -157,8 +157,8 @@ struct LikedSongsScreen: View {
         ScrollView {
             if library.likedSongs.isEmpty {
                 EmptyState(symbol: "heart",
-                           title: "No liked songs yet",
-                           message: "Tap the heart on any song and it will show up here.")
+                           title: "Aún no hay canciones que te gusten",
+                           message: "Toca el corazón de una canción y aparecerá aquí.")
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(library.likedSongs) { song in
@@ -168,7 +168,7 @@ struct LikedSongsScreen: View {
                 .padding(.top, 8)
             }
         }
-        .navigationTitle("Liked songs")
+        .navigationTitle("Me gusta")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -189,7 +189,7 @@ struct RecentScreen: View {
     var body: some View {
         ScrollView {
             if library.recent.isEmpty {
-                EmptyState(symbol: "clock", title: "Nothing played yet")
+                EmptyState(symbol: "clock", title: "Todavía no has reproducido nada")
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(library.recent) { song in
@@ -199,7 +199,7 @@ struct RecentScreen: View {
                 .padding(.top, 8)
             }
         }
-        .navigationTitle("Recently played")
+        .navigationTitle("Reproducidas")
     }
 }
 
@@ -218,8 +218,8 @@ struct LocalPlaylistScreen: View {
             if let playlist {
                 if playlist.songs.isEmpty {
                     EmptyState(symbol: "music.note.list",
-                               title: "This playlist is empty",
-                               message: "Add songs from the ••• menu of any track.")
+                               title: "Esta lista está vacía",
+                               message: "Añade canciones desde el menú ••• de cada pista.")
                 } else {
                     LazyVStack(spacing: 0) {
                         ForEach(playlist.songs) { song in
@@ -228,7 +228,7 @@ struct LocalPlaylistScreen: View {
                                     Button(role: .destructive) {
                                         library.remove(song, from: playlist)
                                     } label: {
-                                        Label("Remove from playlist", systemImage: "minus.circle")
+                                        Label("Quitar de la lista", systemImage: "minus.circle")
                                     }
                                 }
                         }
@@ -236,10 +236,10 @@ struct LocalPlaylistScreen: View {
                     .padding(.top, 8)
                 }
             } else {
-                EmptyState(symbol: "questionmark.circle", title: "Playlist not found")
+                EmptyState(symbol: "questionmark.circle", title: "Lista no encontrada")
             }
         }
-        .navigationTitle(playlist?.name ?? "Playlist")
+        .navigationTitle(playlist?.name ?? "Lista")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
@@ -247,23 +247,23 @@ struct LocalPlaylistScreen: View {
                         guard let playlist, !playlist.songs.isEmpty else { return }
                         player.playSongs(playlist.songs)
                     } label: {
-                        Label("Play", systemImage: "play.fill")
+                        Label("Reproducir", systemImage: "play.fill")
                     }
                     Button {
                         draftName = playlist?.name ?? ""
                         isRenaming = true
                     } label: {
-                        Label("Rename", systemImage: "pencil")
+                        Label("Renombrar", systemImage: "pencil")
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
             }
         }
-        .alert("Rename playlist", isPresented: $isRenaming) {
-            TextField("Name", text: $draftName)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") {
+        .alert("Renombrar lista", isPresented: $isRenaming) {
+            TextField("Nombre", text: $draftName)
+            Button("Cancelar", role: .cancel) {}
+            Button("Guardar") {
                 if let playlist { library.rename(playlist, to: draftName) }
             }
         }
@@ -280,8 +280,8 @@ struct LocalFilesScreen: View {
         ScrollView {
             if library.localSongs.isEmpty {
                 EmptyState(symbol: "folder",
-                           title: "No imported audio",
-                           message: "Use the + button in Library to copy an audio file into the app. It plays offline, without YouTube.")
+                           title: "No hay audio importado",
+                           message: "Usa el botón + de Biblioteca para copiar un archivo de audio a la app. Se reproduce sin conexión, sin YouTube.")
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(library.localSongs) { song in
@@ -290,7 +290,7 @@ struct LocalFilesScreen: View {
                                 Button(role: .destructive) {
                                     library.removeLocal(song)
                                 } label: {
-                                    Label("Delete file", systemImage: "trash")
+                                    Label("Eliminar archivo", systemImage: "trash")
                                 }
                             }
                     }
@@ -298,7 +298,7 @@ struct LocalFilesScreen: View {
                 .padding(.top, 8)
             }
         }
-        .navigationTitle("Local files")
+        .navigationTitle("Archivos locales")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 HStack(spacing: 16) {
@@ -307,7 +307,7 @@ struct LocalFilesScreen: View {
                     } label: {
                         Image(systemName: "square.and.arrow.down")
                     }
-                    .accessibilityLabel("Import audio file")
+                    .accessibilityLabel("Importar archivo de audio")
 
                     Button {
                         guard !library.localSongs.isEmpty else { return }
@@ -325,16 +325,16 @@ struct LocalFilesScreen: View {
                 guard let url = urls.first else { return }
                 Task {
                     if await library.importAudio(from: url) == nil {
-                        importError = "That file could not be copied into the app."
+                        importError = "No se pudo copiar ese archivo a la app."
                     }
                 }
             case let .failure(error):
                 importError = error.localizedDescription
             }
         }
-        .alert("Import failed", isPresented: Binding(get: { importError != nil },
+        .alert("Error al importar", isPresented: Binding(get: { importError != nil },
                                                     set: { if !$0 { importError = nil } })) {
-            Button("OK", role: .cancel) { importError = nil }
+            Button("Vale", role: .cancel) { importError = nil }
         } message: {
             Text(importError ?? "")
         }

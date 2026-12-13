@@ -36,8 +36,8 @@ struct PageFeed: View {
                     loadingPlaceholder
                 } else if error == nil {
                     EmptyState(symbol: "wifi.exclamationmark",
-                               title: "Nothing here yet",
-                               message: "Pull to refresh, or check your connection.")
+                               title: "Aquí no hay nada todavía",
+                               message: "Desliza hacia abajo para recargar o revisa tu conexión.")
                 }
             }
             .padding(.vertical, 12)
@@ -51,7 +51,7 @@ struct PageFeed: View {
                 } label: {
                     Image(systemName: "gearshape")
                 }
-                .accessibilityLabel("Settings")
+                .accessibilityLabel("Ajustes")
             }
         }
         .refreshable { await load() }
@@ -74,10 +74,10 @@ struct PageFeed: View {
     private var timeGreeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {
-        case 0..<6: return "Late night listening"
-        case 6..<12: return "Good morning"
-        case 12..<18: return "Good afternoon"
-        default: return "Good evening"
+        case 0..<6: return "Escuchando de madrugada"
+        case 6..<12: return "Buenos días"
+        case 12..<18: return "Buenas tardes"
+        default: return "Buenas noches"
         }
     }
 
@@ -154,7 +154,7 @@ struct HomeView: View {
 
 struct ExploreView: View {
     var body: some View {
-        PageFeed(title: "Explore") {
+        PageFeed(title: "Explorar") {
             try await InnerTube.shared.explore()
         }
     }
@@ -191,7 +191,7 @@ struct DetailScreen: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, 60)
                 } else {
-                    EmptyState(symbol: "questionmark.circle", title: "Nothing to show")
+                    EmptyState(symbol: "questionmark.circle", title: "No hay nada que mostrar")
                 }
             }
             .padding(.vertical, 16)
@@ -237,7 +237,7 @@ struct DetailScreen: View {
                 guard !songs.isEmpty else { return }
                 player.playSongs(songs)
             } label: {
-                Label("Play", systemImage: "play.fill")
+                Label("Reproducir", systemImage: "play.fill")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
@@ -249,7 +249,7 @@ struct DetailScreen: View {
                 if !player.isShuffleOn { player.toggleShuffle() }
                 player.playSongs(songs.shuffled())
             } label: {
-                Label("Shuffle", systemImage: "shuffle")
+                Label("Aleatorio", systemImage: "shuffle")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)

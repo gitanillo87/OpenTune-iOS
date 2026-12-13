@@ -26,18 +26,18 @@ struct CookiesView: View {
             } header: {
                 Text("Cookies")
             } footer: {
-                Text("Paste a cookies.txt export for youtube.com, or the value of the Cookie header from your browser's developer tools. Only the cookies of youtube.com and google.com are kept. They stay on this device and are sent to YouTube with the player request.")
+                Text("Pega una exportación cookies.txt de youtube.com, o el valor de la cabecera Cookie de las herramientas de desarrollo del navegador. Solo se conservan las cookies de youtube.com y google.com. Se quedan en este dispositivo y se envían a YouTube junto con la petición del reproductor.")
             }
 
             Section {
-                LabeledContent("Lines", value: "\(lineCount)")
-                LabeledContent("SAPISID", value: hasSapisid ? "found" : "missing")
-                LabeledContent("Header", value: "\(preview.cookieHeader.count) characters")
+                LabeledContent("Líneas", value: "\(lineCount)")
+                LabeledContent("SAPISID", value: hasSapisid ? "encontrado" : "no aparece")
+                LabeledContent("Cabecera", value: "\(preview.cookieHeader.count) caracteres")
             } footer: {
                 if lineCount > 0 && !hasSapisid {
-                    Text("Without SAPISID YouTube cannot tell this is a session. Export from a browser where you are signed in to youtube.com, and make sure the export is not the one for google.com only.")
+                    Text("Sin SAPISID YouTube no puede saber que es una sesión. Exporta desde un navegador con la sesión iniciada en youtube.com y comprueba que la exportación no sea solo de google.com.")
                 } else if hasSapisid {
-                    Text("Looks like a session. Save, then play a track; if YouTube still refuses, the report in Diagnostics shows what it answered.")
+                    Text("Parece una sesión válida. Guarda y reproduce una canción; si YouTube sigue negándose, el informe de Diagnóstico muestra lo que respondió.")
                 }
             }
 
@@ -47,21 +47,21 @@ struct CookiesView: View {
                         text = clipboard
                     }
                 } label: {
-                    Label("Paste from clipboard", systemImage: "doc.on.clipboard")
+                    Label("Pegar del portapapeles", systemImage: "doc.on.clipboard")
                 }
                 Button(role: .destructive) {
                     text = ""
                     settings.settings.cookies = ""
                 } label: {
-                    Label("Remove cookies", systemImage: "trash")
+                    Label("Quitar cookies", systemImage: "trash")
                 }
             }
         }
-        .navigationTitle("YouTube cookies")
+        .navigationTitle("Cookies de YouTube")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button("Guardar") {
                     settings.settings.cookies = text
                     dismiss()
                 }

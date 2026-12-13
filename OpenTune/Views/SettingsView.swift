@@ -60,64 +60,64 @@ struct SettingsView: View {
 
     private var cookiesStatus: String {
         let header = settings.settings.cookieHeader
-        if header.isEmpty { return "not set" }
-        return header.contains("SAPISID=") ? "session" : "no SAPISID"
+        if header.isEmpty { return "sin configurar" }
+        return header.contains("SAPISID=") ? "sesión" : "sin SAPISID"
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Quality", selection: $settings.settings.quality) {
+                    Picker("Calidad", selection: $settings.settings.quality) {
                         ForEach(AudioQuality.allCases) { quality in
                             Text(quality.label).tag(quality)
                         }
                     }
-                    Toggle("Autoplay radio when the queue ends",
+                    Toggle("Reproducir radio al terminar la cola",
                            isOn: $settings.settings.autoplayRadio)
                 } header: {
-                    Text("Playback")
+                    Text("Reproducción")
                 } footer: {
-                    Text("Streams come straight from YouTube Music, anonymously. Cookies and a personal resolver are only needed if a track is refused.")
+                    Text("Las pistas llegan directamente de YouTube Music, de forma anónima. Las cookies y un resolvedor propio solo hacen falta si YouTube rechaza una canción.")
                 }
 
                 Section {
-                    TextField("Stream resolver template", text: $settings.settings.streamProxy)
+                    TextField("Plantilla del resolvedor", text: $settings.settings.streamProxy)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                     NavigationLink {
                         CookiesView()
                     } label: {
-                        LabeledContent("YouTube cookies", value: cookiesStatus)
+                        LabeledContent("Cookies de YouTube", value: cookiesStatus)
                     }
                 } header: {
                     Text("Streams")
                 } footer: {
-                    Text("Ejemplo de resolvedor: https://mi-host/audio/{id} ? {id} se sustituye por el id del v?deo.\n\nSi YouTube responde \"Sign in to confirm you're not a bot\", abre Cookies de YouTube y pega una exportaci?n cookies.txt para youtube.com. Solo se env?an a YouTube, y ?nicamente al resolver una pista.")
+                    Text("Ejemplo de resolvedor: https://mi-host/audio/{id}, donde {id} se sustituye por el id del vídeo.\n\nSi YouTube responde \"Sign in to confirm you're not a bot\", abre Cookies de YouTube y pega una exportación cookies.txt de youtube.com. Solo se envían a YouTube, y únicamente al resolver una pista.")
                 }
 
                 Section {
-                    Toggle("Try an instance when YouTube refuses", isOn: $settings.settings.relayEnabled)
-                    TextField("Extra instances, comma separated", text: $settings.settings.relayInstances)
+                    Toggle("Probar una instancia si YouTube se niega", isOn: $settings.settings.relayEnabled)
+                    TextField("Instancias extra, separadas por comas", text: $settings.settings.relayInstances)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                 } header: {
                     Text("Relay")
                 } footer: {
-                    Text("\"Confirm you're not a bot\" se pide a la direcci?n que solicita la pista, y puede seguirte al cambiar de red. Con esto activado, la app pregunta a una instancia p?blica de Invidious: la instancia obtiene la URL de audio desde su propia direcci?n y este dispositivo sigue haciendo streaming de los bytes. Nunca descarga la canci?n antes. La instancia puede ver qu? v?deo se reproduce, as? que desact?valo si prefieres no usarlo; arriba puedes a?adir tu propia instancia.")
+                    Text("\"Sign in to confirm you're not a bot\" se pide a la dirección que solicita la pista, y puede seguirte al cambiar de red. Con esto activado, la app pregunta a una instancia pública de Invidious: la instancia obtiene la URL de audio desde su propia dirección y este dispositivo sigue haciendo streaming de los bytes. Nunca descarga la canción antes. La instancia puede ver qué vídeo se reproduce, así que desactívalo si prefieres no usarlo; arriba puedes añadir tu propia instancia.")
                 }
 
                 Section {
-                    Picker("Language", selection: catalogueSelection) {
+                    Picker("Idioma", selection: catalogueSelection) {
                         ForEach(Self.catalogues) { catalogue in
                             Text(catalogue.name).tag(catalogue.id)
                         }
-                        Text("Custom codes").tag("custom")
+                        Text("Códigos personalizados").tag("custom")
                     }
                     HStack {
-                        Text("Codes")
+                        Text("Códigos")
                         Spacer()
                         TextField("hl", text: $settings.settings.hl)
                             .multilineTextAlignment(.trailing)
@@ -132,12 +132,12 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                     }
                 } header: {
-                    Text("Catalogue")
+                    Text("Catálogo")
                 } footer: {
-                    Text("Changes the language of titles and sections and the region whose charts YouTube Music shows, e.g. es / MX for Spanish and Mexico. Any other two-letter pair can be typed in Codes.")
+                    Text("Cambia el idioma de los títulos y las secciones, y la región de las listas que muestra YouTube Music, por ejemplo es / MX para español y México. Cualquier otro par de dos letras se puede escribir en Códigos.")
                 }
 
-                Section("Appearance") {
+                Section("Apariencia") {
                     HStack(spacing: 12) {
                         ForEach(Self.accents, id: \.self) { hex in
                             Circle()
@@ -158,7 +158,7 @@ struct SettingsView: View {
                         Task { await check.run(song: player.current, settings: settings.settings) }
                     } label: {
                         HStack {
-                            Text(check.running ? "Testing…" : "Test streaming")
+                            Text(check.running ? "Comprobando…" : "Probar streaming")
                             Spacer()
                             if check.running { ProgressView().controlSize(.small) }
                         }
@@ -169,7 +169,7 @@ struct SettingsView: View {
                         Button {
                             UIPasteboard.general.string = check.lines.joined(separator: "\n")
                         } label: {
-                            Label("Copy report", systemImage: "doc.on.doc")
+                            Label("Copiar informe", systemImage: "doc.on.doc")
                         }
                     }
 
@@ -179,57 +179,57 @@ struct SettingsView: View {
                             .textSelection(.enabled)
                     }
                 } header: {
-                    Text("Diagnostics")
+                    Text("Diagnóstico")
                 } footer: {
-                    Text("Asks YouTube for a stream, downloads the first kilobytes and has AVFoundation open the same file, then prints what each step answered. If a track will not play, copy these lines.")
+                    Text("Pide una pista a YouTube, descarga los primeros kilobytes y deja que AVFoundation abra el mismo archivo; después muestra lo que respondió cada paso. Si una canción no suena, copia estas líneas.")
                 }
 
                 Section {
                     HStack {
-                        Text("Liked songs")
+                        Text("Canciones que te gustan")
                         Spacer()
                         Text("\(library.likedSongs.count)").foregroundStyle(.secondary)
                     }
                     HStack {
-                        Text("Playlists")
+                        Text("Listas")
                         Spacer()
                         Text("\(library.playlists.count)").foregroundStyle(.secondary)
                     }
-                    Button("Clear cached stream URLs") {
+                    Button("Borrar URLs de streaming guardadas") {
                         StreamResolver.shared.clearCache()
                     }
-                    Button("Stop playback", role: .destructive) {
+                    Button("Detener la reproducción", role: .destructive) {
                         player.stop()
                     }
                 } header: {
-                    Text("Data")
+                    Text("Datos")
                 }
 
-                Section("About") {
+                Section("Acerca de") {
                     HStack {
-                        Text("Version")
+                        Text("Versión")
                         Spacer()
                         Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")
                             .foregroundStyle(.secondary)
                     }
-                    Link("OpenTune's author on GitHub",
+                    Link("Autor de OpenTune (proyecto original) en GitHub",
                          destination: URL(string: "https://github.com/Arturo254")!)
-                    Link("Licence (GPL-3.0)",
+                    Link("Licencia (GPL-3.0)",
                          destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("This is an independent Swift port inspired by OpenTune for Android, which derives from InnerTune. It is not affiliated with YouTube or Google.")
+                        Text("Este es un port independiente a Swift inspirado en OpenTune para Android, que a su vez deriva de InnerTune. No está afiliado a YouTube ni a Google.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 2)
                 }
             }
-            .navigationTitle("Settings")
+            .navigationTitle("Ajustes")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { dismiss() }
+                    Button("Listo") { dismiss() }
                 }
             }
         }

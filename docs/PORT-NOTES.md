@@ -191,6 +191,33 @@ También en 0.1.8:
   el texto que devuelve `browse` (el candidato más largo entre los `description`, porque la forma del
   renderer cambia). Si el tema no tiene letras, lo dice.
 
+## 0.1.12: el seek y la barra
+
+El salto de canci?n fallaba en dos capas a la vez:
+
+1. **La barra.** El `Slider` de SwiftUI se reconstru?a con cada actualizaci?n del reloj (cada 0,5 s)
+   y eso cortaba el arrastre: el pulgar volv?a a donde estaba y al soltar no se aplicaba nada. Ahora
+   la barra es un `UISlider` dentro de un `UIViewRepresentable` (`SeekBar` en `PlayerView.swift`):
+   mientras el dedo est? abajo el control es due?o de su valor (`isTracking`), y un toque en la pista
+   salta a ese punto, cosa que el `Slider` de SwiftUI no hac?a.
+2. **El reloj.** `AVPlayer.seek` con un `AVAssetResourceLoader` de por medio puede aceptar la petici?n
+   y no mover el reloj: el `addPeriodicTimeObserver` segu?a informando la posici?n vieja, la barra
+   volv?a atr?s y el vigilante acababa recargando la pista desde el principio. Ahora
+   `PlayerEngine.seek` guarda `pendingSeekTarget`, lo muestra en la UI mientras el reloj no llega, y
+   un vigilante propio (`startSeekWatchdog`) comprueba que el reloj aterrice de verdad en el destino.
+   Si `seek` termina con `finished == false`, o si en 4 s el reloj no se acerca, `reload(at:)`
+   reconstruye el ?tem y lo abre en el destino: es la v?a que siempre funciona.
+
+Tambi?n se corrigi? el `StreamResourceLoader` para **no responder m?s bytes de los que pide**
+`AVAssetResourceLoadingDataRequest`: una respuesta m?s larga de lo pedido hace que AVFoundation d? la
+petici?n por fallida, y eso dejaba el reproductor sin nada que sonar despu?s de un salto.
+
+## 0.1.12: idioma
+
+La app qued? traducida al castellano en toda la interfaz visible (pesta?as, reproductor, cola, letras,
+biblioteca, b?squeda, ajustes, cookies y men?s). Adem?s se repararon cadenas que hab?an quedado con
+`?` o `�` en lugar de tildes por escribir los archivos desde una consola Windows.
+
 ## Pendiente
 
 - Login con el flujo de dispositivo de Google (cookies automáticas).

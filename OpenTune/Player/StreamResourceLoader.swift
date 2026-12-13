@@ -118,7 +118,22 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
         let start = Int64(ask.requestedOffset)
         let asked = ask.requestedLength
         let wantsEverything = ask.requestsAllDataToEndOfResource
-        var remaining = (!wantsEverything && asked > 0) ? Int64(asked) : Int64.max
+        // Never answer with more bytes than the request asked for: AVFoundation
+        // treats an over-long response as a failed request, which is how a
+        // seek used to leave the player with nothing to play.
+        let remaining: Int64
+        if asked > 0 {
+            remaining = Int64(asked)
+        } else if wantsEverything {
+            remaining = Int64.max
+        } else {
+            remaining = 0
+        }
+        guard remaining > 0 else {
+            request.finishLoading()
+            return
+        }
+        var left = remaining
         var offset = start
         var first = true
         do {
@@ -127,10 +142,10 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
             // stays progressive, nothing is downloaded first, and memory stays
             // at one window instead of one response per track. Seek
             // responsiveness comes from cancellation (didCancel stops the task).
-            while remaining > 0 {
+            while left > 0 {
                 if Task.isCancelled { return }
                 let window = first ? Self.firstWindow : Self.laterWindow
-                let length = min(remaining, Int64(window))
+                let length = min(left, Int64(window))
                 let (data, http) = try await fetch(source: source, from: offset, length: length)
                 if first {
                     fill(request.contentInformationRequest, from: http)
@@ -147,8 +162,8 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
                     guard skip < payload.count else { break }
                     payload = payload.subdata(in: skip..<payload.count)
                 }
-                if remaining != Int64.max {
-                    payload = Data(payload.prefix(Int(min(remaining, Int64(payload.count)))))
+                if left != Int64.max {
+                    payload = Data(payload.prefix(Int(min(left, Int64(payload.count)))))
                 }
                 if !payload.isEmpty {
                     noteServed(payload.count)
@@ -156,7 +171,7 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
                 }
                 let delivered = Int64(payload.count)
                 offset += delivered
-                if remaining != Int64.max { remaining -= delivered }
+                if left != Int64.max { left -= delivered }
                 // A 200 means the host sent the whole file, not the window.
                 if http.statusCode == 200 { break }
                 if delivered == 0 { break }

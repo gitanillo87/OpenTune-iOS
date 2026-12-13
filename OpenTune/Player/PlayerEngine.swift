@@ -57,6 +57,16 @@ final class PlayerEngine: ObservableObject {
     /// through `StreamResourceLoader`.
     private var loadedDirectly = false
     private var lastSeekTime: Date?
+    /// Only the newest seek may touch the player: an older completion arriving
+    /// late must not resume playback where the finger no longer is.
+    private var seekGeneration = 0
+    /// Where a seek is heading while AVPlayer still reports the old clock. The
+    /// UI shows this so the thumb does not jump back mid-seek.
+    private var pendingSeekTarget: Double?
+    private var seekWatchdog: Task<Void, Never>?
+    /// Position to start an item at when it has to be rebuilt (a seek the proxy
+    /// asset refused), so the track resumes where the finger left it.
+    private var pendingResumeTime: Double?
 
     init(settings: SettingsStore, library: LibraryStore) {
         self.settings = settings
@@ -186,32 +196,44 @@ final class PlayerEngine: ObservableObject {
     func seek(to seconds: Double) {
         guard seconds.isFinite else { return }
         let clamped = max(0, min(seconds, duration > 0 ? duration : seconds))
+        guard player.currentItem != nil else {
+            position = clamped
+            return
+        }
         let wasPlaying = isPlaying
+        seekGeneration += 1
+        let generation = seekGeneration
+        seekWatchdog?.cancel()
         lastSeekTime = Date()
         position = clamped
-        watchdogTask?.cancel()
-        player.currentItem?.cancelPendingSeeks()
+        pendingSeekTarget = clamped
         if wasPlaying {
             isBuffering = true
             isStalled = false
-        }
-        let target = CMTime(seconds: clamped, preferredTimescale: 600)
-        // Move the clock now so the slider does not jump back while the loader
-        // serves the new range; the player completes the seek on its own.
-        player.seek(to: target) { [weak self] finished in
-            Task { @MainActor in
-                guard let self else { return }
-                guard finished else { return }
-                guard wasPlaying, self.isPlaying else { return }
-                self.player.play()
-                if let song = self.current {
-                    self.startWatchdog(for: song)
-                }
-            }
-        }
-        if wasPlaying {
             activateAudioSession()
             player.play()
+        }
+        let target = CMTime(seconds: clamped, preferredTimescale: 600)
+        // Exact seek: the loader serves whole ranges, so there is no need to
+        // let the player round to a nearby sample.
+        player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] finished in
+            Task { @MainActor in
+                guard let self, generation == self.seekGeneration else { return }
+                guard finished else {
+                    // AVPlayer refused to map the time on a proxied asset.
+                    // Rebuilding the item at the target always works.
+                    self.reload(at: clamped)
+                    return
+                }
+                if wasPlaying, self.isPlaying {
+                    self.player.play()
+                    self.startSeekWatchdog(target: clamped, generation: generation,
+                                           songId: self.current?.id)
+                } else {
+                    self.pendingSeekTarget = nil
+                    self.position = clamped
+                }
+            }
         }
         updateNowPlaying()
     }
@@ -219,6 +241,47 @@ final class PlayerEngine: ObservableObject {
     func seek(toFraction fraction: Double) {
         guard duration > 0 else { return }
         seek(to: fraction * duration)
+    }
+
+    /// A finished `seek` only means AVPlayer accepted the request. With the
+    /// resource loader in between, the clock can still sit at the old position
+    /// while the loader fetches the new range. This waits for the clock to
+    /// actually land near the target and, when it never does, rebuilds the item
+    /// at the target: a fresh item opened there always plays, which is better
+    /// than leaving the song frozen where it was.
+    private func startSeekWatchdog(target: Double, generation: Int, songId: String?) {
+        seekWatchdog?.cancel()
+        seekWatchdog = Task { [weak self] in
+            var reached = false
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                guard let self, !Task.isCancelled else { return }
+                guard generation == self.seekGeneration, self.current?.id == songId else { return }
+                let now = self.player.currentTime().seconds
+                guard now.isFinite else { continue }
+                if abs(now - target) < 3 { reached = true }
+                if reached {
+                    self.pendingSeekTarget = nil
+                    self.seekWatchdog = nil
+                    if let song = self.current {
+                        self.startWatchdog(for: song)
+                    }
+                    return
+                }
+            }
+            guard let self, generation == self.seekGeneration else { return }
+            self.reload(at: target)
+        }
+    }
+
+    /// Rebuilds the current item and starts it at `seconds`.
+    private func reload(at seconds: Double) {
+        guard current != nil else { return }
+        seekWatchdog?.cancel()
+        pendingSeekTarget = nil
+        pendingResumeTime = seconds
+        position = seconds
+        load(index: index, autoplay: isPlaying)
     }
 
     func jump(to newIndex: Int) {
@@ -287,6 +350,10 @@ final class PlayerEngine: ObservableObject {
     func stop() {
         loadTask?.cancel()
         watchdogTask?.cancel()
+        seekWatchdog?.cancel()
+        seekGeneration += 1
+        pendingSeekTarget = nil
+        pendingResumeTime = nil
         itemObservation?.invalidate()
         itemObservation = nil
         player.pause()
@@ -311,7 +378,12 @@ final class PlayerEngine: ObservableObject {
         guard queue.indices.contains(newIndex) else { return }
         index = newIndex
         let song = queue[newIndex]
+        lastSeekTime = nil
         duration = Double(song.duration ?? 0)
+        // Taken here, not inside the task: a stale target must never land on a
+        // different track if resolving the stream fails for this one.
+        let resumeAt = pendingResumeTime
+        pendingResumeTime = nil
         position = 0
         errorMessage = nil
         if autoplay { isPlaying = true }
@@ -332,6 +404,13 @@ final class PlayerEngine: ObservableObject {
                 self.loadedDirectly = direct
                 self.observeItem(item)
                 self.player.replaceCurrentItem(with: item)
+                // Rebuilt after a seek: open the new item at the target so the
+                // song carries on from where the finger was.
+                if let resumeAt {
+                    self.position = resumeAt
+                    self.player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600),
+                                     toleranceBefore: .zero, toleranceAfter: .zero)
+                }
                 // The spinner stays until the player reports it is playing; the
                 // item being installed is not the same as audio coming out.
                 // `isPlaying` is the intent: if it was turned off while the
@@ -397,8 +476,9 @@ final class PlayerEngine: ObservableObject {
                 if progressing { return }
                 lastTime = now.isFinite ? now : lastTime
 
-                // Give seeks time: the loader must fetch a new range.
-                if let seek = self.lastSeekTime, Date().timeIntervalSince(seek) < 15 {
+                // Give a seek a moment: the loader must fetch a new range. The
+                // per-seek watchdog above handles a seek that never lands.
+                if let seek = self.lastSeekTime, Date().timeIntervalSince(seek) < 6 {
                     continue
                 }
                 // Initial start: try the other transport once, then wait longer.
@@ -550,6 +630,11 @@ final class PlayerEngine: ObservableObject {
             Task { @MainActor in
                 let seconds = time.seconds
                 guard seconds.isFinite else { return }
+                // While a seek is in flight AVPlayer keeps reporting the old
+                // clock; showing it would make the thumb jump backwards.
+                if let target = self.pendingSeekTarget, abs(seconds - target) > 2.5 {
+                    return
+                }
                 self.position = max(0, seconds)
                 let itemDuration = self.player.currentItem?.duration.seconds ?? 0
                 if itemDuration.isFinite, itemDuration > 0 {

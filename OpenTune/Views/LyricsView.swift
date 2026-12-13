@@ -34,7 +34,7 @@ struct LyricsView: View {
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else {
-                        Text(message ?? "No hay letras disponibles para esta canci?n.")
+                        Text(message ?? "No hay letras disponibles para esta canción.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,7 +69,7 @@ struct LyricsView: View {
             ), !fallback.isEmpty {
                 text = fallback
             } else {
-                message = "No hay letras disponibles para esta canci?n."
+                message = "No hay letras disponibles para esta canción."
             }
         } catch {
             if Task.isCancelled { return }

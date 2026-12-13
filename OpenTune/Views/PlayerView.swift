@@ -7,8 +7,7 @@ struct PlayerView: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var isScrubbing = false
-    @State private var scrubValue: Double = 0
+    @State private var preview: Double?
     @State private var showQueue = false
     @State private var showLyrics = false
 
@@ -39,8 +38,8 @@ struct PlayerView: View {
                     bottomBar(song)
                 } else {
                     EmptyState(symbol: "music.note",
-                               title: "Nada en reproducci?n",
-                               message: "Elige una canci?n desde Inicio, Buscar o tu Biblioteca.")
+                               title: "Nada en reproducción",
+                               message: "Elige una canción desde Inicio, Buscar o tu Biblioteca.")
                     Spacer()
                 }
             }
@@ -151,7 +150,7 @@ struct PlayerView: View {
                 Button("Copiar error") {
                     UIPasteboard.general.string = message
                 }
-                Button("Abrir ajustes de reproducci�n") {
+                Button("Abrir ajustes de reproducción") {
                     dismiss()
                     app.showSettings = true
                 }
@@ -167,30 +166,25 @@ struct PlayerView: View {
 
     private var scrubber: some View {
         VStack(spacing: 2) {
-            Slider(
-                value: Binding(
-                    get: { isScrubbing ? scrubValue : min(player.position, max(totalDuration, 1)) },
-                    set: { newValue in
-                        isScrubbing = true
-                        scrubValue = newValue
-                    }
-                ),
-                in: 0...max(totalDuration, 1),
-                onEditingChanged: { editing in
-                    if editing {
-                        isScrubbing = true
-                    } else {
-                        let target = scrubValue
-                        isScrubbing = false
-                        player.seek(to: target)
-                    }
+            SeekBar(
+                value: preview ?? player.position,
+                total: max(totalDuration, 1),
+                isEnabled: player.current != nil && totalDuration > 1,
+                onScrub: { seconds in
+                    // Only redraw the label when the second changes; the thumb
+                    // is drawn by UIKit and does not need a SwiftUI update.
+                    if let preview, abs(preview - seconds) < 0.5 { return }
+                    preview = seconds
+                },
+                onCommit: { seconds in
+                    preview = nil
+                    player.seek(to: seconds)
                 }
             )
-            .tint(.white)
-            .disabled(player.current == nil)
+            .frame(height: 30)
 
             HStack {
-                Text(Song.format(Int(isScrubbing ? scrubValue : player.position)))
+                Text(Song.format(Int(preview ?? player.position)))
                 Spacer()
                 Text(Song.format(Int(totalDuration)))
             }
@@ -298,6 +292,82 @@ struct PlayerView: View {
     }
 }
 
+// MARK: - Seek bar
+
+/// A `UISlider` instead of SwiftUI's `Slider`: the SwiftUI one is rebuilt by
+/// the 0.5 s clock updates, which interrupts a drag and loses the value the
+/// finger was on. UIKit keeps its own tracking state, and a tap on the track
+/// jumps to that point instead of doing nothing.
+private struct SeekBar: UIViewRepresentable {
+    var value: Double
+    var total: Double
+    var isEnabled: Bool
+    var onScrub: (Double) -> Void
+    var onCommit: (Double) -> Void
+
+    func makeUIView(context: Context) -> UISlider {
+        let slider = UISlider()
+        slider.minimumTrackTintColor = .white
+        slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.28)
+        slider.isContinuous = true
+        slider.addTarget(context.coordinator,
+                         action: #selector(Coordinator.changed(_:)),
+                         for: .valueChanged)
+        slider.addTarget(context.coordinator,
+                         action: #selector(Coordinator.ended(_:)),
+                         for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        let tap = UITapGestureRecognizer(target: context.coordinator,
+                                         action: #selector(Coordinator.tapped(_:)))
+        tap.cancelsTouchesInView = false
+        slider.addGestureRecognizer(tap)
+        return slider
+    }
+
+    func updateUIView(_ slider: UISlider, context: Context) {
+        context.coordinator.parent = self
+        slider.minimumValue = 0
+        slider.maximumValue = Float(max(total, 1))
+        slider.isEnabled = isEnabled
+        // While the finger is down the slider owns its value; overwriting it
+        // here is what made dragging fight the clock.
+        if !slider.isTracking {
+            slider.value = Float(min(max(value, 0), max(total, 1)))
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
+
+    final class Coordinator: NSObject {
+        var parent: SeekBar
+
+        init(parent: SeekBar) { self.parent = parent }
+
+        @objc func changed(_ sender: UISlider) {
+            parent.onScrub(Double(sender.value))
+        }
+
+        @objc func ended(_ sender: UISlider) {
+            parent.onCommit(Double(sender.value))
+        }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            guard let slider = gesture.view as? UISlider, slider.isEnabled else { return }
+            let width = slider.bounds.width
+            guard width > 1 else { return }
+            let track = slider.trackRect(forBounds: slider.bounds)
+            let thumb = slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: slider.value)
+            let inset = thumb.width / 2
+            let usable = max(width - inset * 2, 1)
+            let fraction = min(max((gesture.location(in: slider).x - inset) / usable, 0), 1)
+            let target = Double(slider.minimumValue)
+                + Double(fraction) * (Double(slider.maximumValue) - Double(slider.minimumValue))
+            slider.setValue(Float(target), animated: false)
+            parent.onScrub(target)
+            parent.onCommit(target)
+        }
+    }
+}
+
 // MARK: - Queue
 
 struct QueueView: View {
@@ -309,7 +379,7 @@ struct QueueView: View {
         NavigationStack {
             List {
                 if player.queue.isEmpty {
-                    Text("La cola est� vac�a.")
+                    Text("La cola está vacía.")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, song in

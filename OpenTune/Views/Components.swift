@@ -82,7 +82,7 @@ struct SectionHeader: View {
             }
             Spacer()
             if let action {
-                Button("Show all", action: action)
+                Button("Ver todo", action: action)
                     .font(.subheadline.weight(.semibold))
             }
         }
@@ -104,7 +104,7 @@ struct ErrorBanner: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
                 if let retry {
-                    Button("Try again", action: retry)
+                    Button("Reintentar", action: retry)
                         .font(.footnote.weight(.semibold))
                 }
             }
@@ -324,19 +324,19 @@ struct SongActions: View {
         Button {
             player.enqueueNext(song)
         } label: {
-            Label("Play next", systemImage: "text.line.first.and.arrowtriangle.forward")
+            Label("Reproducir a continuación", systemImage: "text.line.first.and.arrowtriangle.forward")
         }
 
         Button {
             player.enqueueLast([song])
         } label: {
-            Label("Add to queue", systemImage: "text.badge.plus")
+            Label("Añadir a la cola", systemImage: "text.badge.plus")
         }
 
         Button {
             library.toggleLike(song)
         } label: {
-            Label(library.isLiked(song) ? "Remove from liked songs" : "Like",
+            Label(library.isLiked(song) ? "Quitar de me gusta" : "Me gusta",
                   systemImage: library.isLiked(song) ? "heart.slash" : "heart")
         }
 
@@ -344,16 +344,16 @@ struct SongActions: View {
             ForEach(library.playlists) { playlist in
                 Button(playlist.name) { library.add([song], to: playlist) }
             }
-            Button("New playlist") {
+            Button("Nueva lista") {
                 let playlist = library.createPlaylist(named: song.title)
                 library.add([song], to: playlist)
             }
         } label: {
-            Label("Add to playlist", systemImage: "text.badge.plus")
+            Label("Añadir a una lista", systemImage: "text.badge.plus")
         }
 
         ShareLink(item: URL(string: "https://music.youtube.com/watch?v=\(song.id)")!) {
-            Label("Share", systemImage: "square.and.arrow.up")
+            Label("Compartir", systemImage: "square.and.arrow.up")
         }
         .disabled(song.localPath != nil)
 
@@ -361,7 +361,7 @@ struct SongActions: View {
             Button(role: .destructive) {
                 library.removeLocal(song)
             } label: {
-                Label("Delete file", systemImage: "trash")
+                Label("Eliminar archivo", systemImage: "trash")
             }
         }
     }

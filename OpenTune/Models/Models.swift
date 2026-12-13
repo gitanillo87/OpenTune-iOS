@@ -132,11 +132,11 @@ enum SearchFilter: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .all: return "All"
-        case .songs: return "Songs"
-        case .albums: return "Albums"
-        case .artists: return "Artists"
-        case .playlists: return "Playlists"
+        case .all: return "Todo"
+        case .songs: return "Canciones"
+        case .albums: return "Álbumes"
+        case .artists: return "Artistas"
+        case .playlists: return "Listas"
         }
     }
 
