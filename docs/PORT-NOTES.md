@@ -193,30 +193,34 @@ También en 0.1.8:
 
 ## 0.1.12: el seek y la barra
 
-El salto de canci?n fallaba en dos capas a la vez:
+El salto de canción fallaba en dos capas a la vez:
 
-1. **La barra.** El `Slider` de SwiftUI se reconstru?a con cada actualizaci?n del reloj (cada 0,5 s)
-   y eso cortaba el arrastre: el pulgar volv?a a donde estaba y al soltar no se aplicaba nada. Ahora
-   la barra es un `UISlider` dentro de un `UIViewRepresentable` (`SeekBar` en `PlayerView.swift`):
-   mientras el dedo est? abajo el control es due?o de su valor (`isTracking`), y un toque en la pista
-   salta a ese punto, cosa que el `Slider` de SwiftUI no hac?a.
-2. **El reloj.** `AVPlayer.seek` con un `AVAssetResourceLoader` de por medio puede aceptar la petici?n
-   y no mover el reloj: el `addPeriodicTimeObserver` segu?a informando la posici?n vieja, la barra
-   volv?a atr?s y el vigilante acababa recargando la pista desde el principio. Ahora
+1. **La barra.** El `Slider` de SwiftUI se reconstruía con cada actualización del reloj (cada 0,5 s)
+   y eso cortaba el arrastre: el pulgar volvía a donde estaba y al soltar no se aplicaba nada. Ahora
+   la barra es un `SeekSlider` (un `UISlider` propio, dentro de un `UIViewRepresentable` en
+   `PlayerView.swift`): mientras el dedo está abajo el control es dueño de su valor (`isTracking`),
+   `beginTracking` coloca el valor bajo el dedo (así un toque en la pista salta a ese punto, cosa que
+   el `Slider` de SwiftUI y el `UISlider` de serie no hacen) y el salto se aplica **una sola vez**, al
+   terminar el seguimiento en `endTracking`, no en cada píxel.
+2. **El reloj.** `AVPlayer.seek` con un `AVAssetResourceLoader` de por medio puede aceptar la petición
+   y no mover el reloj: el `addPeriodicTimeObserver` seguía informando la posición vieja, la barra
+   volvía atrás y el vigilante acababa recargando la pista desde el principio. Ahora
    `PlayerEngine.seek` guarda `pendingSeekTarget`, lo muestra en la UI mientras el reloj no llega, y
    un vigilante propio (`startSeekWatchdog`) comprueba que el reloj aterrice de verdad en el destino.
    Si `seek` termina con `finished == false`, o si en 4 s el reloj no se acerca, `reload(at:)`
-   reconstruye el ?tem y lo abre en el destino: es la v?a que siempre funciona.
+   reconstruye el ítem y lo abre en el destino: es la vía que siempre funciona, y se intenta una
+   sola vez por salto (nada de bucles). El destino pendiente caduca (8 s en un salto, 12 s tras una
+   recarga) para que la barra nunca se quede clavada en un punto donde el audio no está.
 
-Tambi?n se corrigi? el `StreamResourceLoader` para **no responder m?s bytes de los que pide**
-`AVAssetResourceLoadingDataRequest`: una respuesta m?s larga de lo pedido hace que AVFoundation d? la
-petici?n por fallida, y eso dejaba el reproductor sin nada que sonar despu?s de un salto.
+También se corrigió el `StreamResourceLoader` para **no responder más bytes de los que pide**
+`AVAssetResourceLoadingDataRequest`: una respuesta más larga de lo pedido hace que AVFoundation dé la
+petición por fallida, y eso dejaba el reproductor sin nada que sonar después de un salto.
 
 ## 0.1.12: idioma
 
-La app qued? traducida al castellano en toda la interfaz visible (pesta?as, reproductor, cola, letras,
-biblioteca, b?squeda, ajustes, cookies y men?s). Adem?s se repararon cadenas que hab?an quedado con
-`?` o `�` en lugar de tildes por escribir los archivos desde una consola Windows.
+La app quedó traducida al castellano en toda la interfaz visible (pestañas, reproductor, cola, letras,
+biblioteca, búsqueda, ajustes, cookies, diagnóstico y menús). Además se repararon cadenas que habían
+quedado con `?` o `\ufffd` en lugar de tildes por escribir los archivos desde una consola Windows.
 
 ## Pendiente
 

@@ -130,12 +130,12 @@ enum RelayResolver {
         }
         guard itag > 0,
               let proxied = URL(string: "\(base)/latest_version?id=\(videoID)&itag=\(itag)&local=true") else {
-            return .failed("the media URL was refused")
+            return .failed("la URL del audio fue rechazada")
         }
         if await reachable(proxied, headers: headers) {
             return .source(PlaybackSource(url: proxied, headers: headers))
         }
-        return .failed("the media URL was refused")
+        return .failed("la URL del audio fue rechazada")
     }
 
     /// One byte, which is what a player asks for first.

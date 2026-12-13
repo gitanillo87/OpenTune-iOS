@@ -296,8 +296,9 @@ struct PlayerView: View {
 
 /// A `UISlider` instead of SwiftUI's `Slider`: the SwiftUI one is rebuilt by
 /// the 0.5 s clock updates, which interrupts a drag and loses the value the
-/// finger was on. UIKit keeps its own tracking state, and a tap on the track
-/// jumps to that point instead of doing nothing.
+/// finger was on. UIKit keeps its own tracking state while the finger is down,
+/// and the subclass makes a tap on the track jump to that point — something the
+/// stock control (and SwiftUI's slider) do not do on iOS.
 private struct SeekBar: UIViewRepresentable {
     var value: Double
     var total: Double
@@ -305,66 +306,86 @@ private struct SeekBar: UIViewRepresentable {
     var onScrub: (Double) -> Void
     var onCommit: (Double) -> Void
 
-    func makeUIView(context: Context) -> UISlider {
-        let slider = UISlider()
+    func makeUIView(context: Context) -> SeekSlider {
+        let slider = SeekSlider()
         slider.minimumTrackTintColor = .white
         slider.maximumTrackTintColor = UIColor.white.withAlphaComponent(0.28)
         slider.isContinuous = true
-        slider.addTarget(context.coordinator,
-                         action: #selector(Coordinator.changed(_:)),
-                         for: .valueChanged)
-        slider.addTarget(context.coordinator,
-                         action: #selector(Coordinator.ended(_:)),
-                         for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        let tap = UITapGestureRecognizer(target: context.coordinator,
-                                         action: #selector(Coordinator.tapped(_:)))
-        tap.cancelsTouchesInView = false
-        slider.addGestureRecognizer(tap)
+        slider.addTarget(slider, action: #selector(SeekSlider.valueChanged), for: .valueChanged)
+        slider.onScrub = { seconds in context.coordinator.scrub(seconds) }
+        slider.onCommit = { seconds in context.coordinator.commit(seconds) }
         return slider
     }
 
-    func updateUIView(_ slider: UISlider, context: Context) {
+    func updateUIView(_ slider: SeekSlider, context: Context) {
         context.coordinator.parent = self
-        slider.minimumValue = 0
-        slider.maximumValue = Float(max(total, 1))
         slider.isEnabled = isEnabled
         // While the finger is down the slider owns its value; overwriting it
         // here is what made dragging fight the clock.
-        if !slider.isTracking {
-            slider.value = Float(min(max(value, 0), max(total, 1)))
-        }
+        guard !slider.isTracking else { return }
+        slider.minimumValue = 0
+        slider.maximumValue = Float(max(total, 1))
+        slider.value = Float(min(max(value, 0), max(total, 1)))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
-    final class Coordinator: NSObject {
+    final class Coordinator {
         var parent: SeekBar
 
         init(parent: SeekBar) { self.parent = parent }
 
-        @objc func changed(_ sender: UISlider) {
-            parent.onScrub(Double(sender.value))
+        func scrub(_ seconds: Double) {
+            parent.onScrub(seconds)
         }
 
-        @objc func ended(_ sender: UISlider) {
-            parent.onCommit(Double(sender.value))
+        func commit(_ seconds: Double) {
+            parent.onCommit(seconds)
         }
+    }
+}
 
-        @objc func tapped(_ gesture: UITapGestureRecognizer) {
-            guard let slider = gesture.view as? UISlider, slider.isEnabled else { return }
-            let width = slider.bounds.width
-            guard width > 1 else { return }
-            let track = slider.trackRect(forBounds: slider.bounds)
-            let thumb = slider.thumbRect(forBounds: slider.bounds, trackRect: track, value: slider.value)
+/// `UISlider` moves its thumb only when the drag starts on the thumb. Here a
+/// press anywhere on the track puts the value under the finger first, so a tap
+/// seeks and a drag carries on from there, and the seek is applied once, when
+/// tracking ends, instead of on every pixel.
+private final class SeekSlider: UISlider {
+    var onScrub: ((Double) -> Void)?
+    var onCommit: ((Double) -> Void)?
+
+    /// Drags send `valueChanged`; a programmatic jump does not, which is why
+    /// `beginTracking` calls `onScrub` itself.
+    @objc func valueChanged() {
+        onScrub?(Double(value))
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        guard isEnabled else { return false }
+        let width = bounds.width
+        if width > 1 {
+            let track = trackRect(forBounds: bounds)
+            let thumb = thumbRect(forBounds: bounds, trackRect: track, value: value)
             let inset = thumb.width / 2
             let usable = max(width - inset * 2, 1)
-            let fraction = min(max((gesture.location(in: slider).x - inset) / usable, 0), 1)
-            let target = Double(slider.minimumValue)
-                + Double(fraction) * (Double(slider.maximumValue) - Double(slider.minimumValue))
-            slider.setValue(Float(target), animated: false)
-            parent.onScrub(target)
-            parent.onCommit(target)
+            let fraction = min(max((touch.location(in: self).x - inset) / usable, 0), 1)
+            let target = Double(minimumValue) + Double(fraction) * Double(maximumValue - minimumValue)
+            setValue(Float(target), animated: false)
+            onScrub?(target)
         }
+        if super.beginTracking(touch, with: event) { return true }
+        // Off the thumb and the control will not track it: apply the value now.
+        onCommit?(Double(value))
+        return false
+    }
+
+    override func endTracking(_ touch: UITouch?, with event: UIEvent?) {
+        super.endTracking(touch, with: event)
+        onCommit?(Double(value))
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        super.cancelTracking(with: event)
+        onCommit?(Double(value))
     }
 }
 

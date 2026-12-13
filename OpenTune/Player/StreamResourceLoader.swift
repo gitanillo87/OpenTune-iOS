@@ -121,11 +121,18 @@ final class StreamResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
         // Never answer with more bytes than the request asked for: AVFoundation
         // treats an over-long response as a failed request, which is how a
         // seek used to leave the player with nothing to play.
+        //
+        // "To the end of the resource" is not taken literally either: the same
+        // cap keeps one request from holding the connection for the whole
+        // track. The player asks again as it plays.
+        let cap: Int64 = 8 << 20
         let remaining: Int64
         if asked > 0 {
-            remaining = Int64(asked)
+            // `min` before the conversion: `requestedLength` can be a sentinel
+            // that does not fit in `Int64`.
+            remaining = Int64(min(asked, UInt(cap)))
         } else if wantsEverything {
-            remaining = Int64.max
+            remaining = cap
         } else {
             remaining = 0
         }

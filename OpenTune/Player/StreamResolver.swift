@@ -36,12 +36,12 @@ final class StreamResolver {
     func resolve(_ song: Song, settings: AppSettings) async throws -> PlaybackSource {
         if let local = LibraryStore.localURL(for: song) {
             guard FileManager.default.fileExists(atPath: local.path) else {
-                throw InnerTubeError.noAudioStream("The imported file is no longer on this device.")
+                throw InnerTubeError.noAudioStream("El archivo importado ya no está en este dispositivo.")
             }
-            return PlaybackSource(url: local, headers: [:], route: "imported file")
+            return PlaybackSource(url: local, headers: [:], route: "archivo importado")
         }
         if let templated = proxyURL(for: song, template: settings.streamProxy) {
-            return PlaybackSource(url: templated, headers: [:], route: "your resolver")
+            return PlaybackSource(url: templated, headers: [:], route: "tu resolvedor")
         }
         if let hit = cache[song.id], hit.expires > Date() {
             return hit.source
@@ -51,7 +51,7 @@ final class StreamResolver {
         }
 
         // 1. YouTube, with the clients that hand over direct URLs.
-        var failure: Error = InnerTubeError.noAudioStream("No stream was resolved.")
+        var failure: Error = InnerTubeError.noAudioStream("No se pudo obtener ningún streaming.")
         do {
             let source = try await direct(song, settings: settings)
             refusalUntil = nil
@@ -95,7 +95,7 @@ final class StreamResolver {
                 let streams = try await InnerTube.shared.audioStreams(videoId: song.id)
                 guard let stream = choose(from: streams, quality: settings.quality) else {
                     throw InnerTubeError.noAudioStream(
-                        "YouTube only offered Opus/WebM audio for this track, which iOS cannot play."
+                        "YouTube solo ofreció audio Opus/WebM para esta pista, y iOS no puede reproducirlo."
                     )
                 }
                 let headers = streamHeaders(for: stream)
@@ -105,7 +105,7 @@ final class StreamResolver {
                 }
                 lastRefusal = probe.failure ?? "HTTP \(probe.status)"
                 lastError = InnerTubeError.noAudioStream(
-                    "The audio host could not be fetched from this network (\(lastRefusal))."
+                    "No se pudo llegar al servidor de audio desde esta red (\(lastRefusal))."
                 )
             } catch {
                 lastError = error
@@ -116,7 +116,7 @@ final class StreamResolver {
             InnerTube.shared.rotatePlayerClient()
         }
         throw lastError ?? InnerTubeError.noAudioStream(
-            "The audio host could not be fetched from this network (\(lastRefusal))."
+            "No se pudo llegar al servidor de audio desde esta red (\(lastRefusal))."
         )
     }
 
@@ -124,9 +124,9 @@ final class StreamResolver {
     private func withRelayHint(_ error: Error) -> String {
         var text = error.localizedDescription
         if relayReport.isEmpty {
-            text += "\n\nNo relay instance was asked (Settings → Streams → Relay is off)."
+            text += "\n\nNo se preguntó a ninguna instancia (Ajustes → Relay está desactivado)."
         } else {
-            text += "\n\nNo relay instance could play it either:"
+            text += "\n\nNinguna instancia pudo reproducirlo tampoco:"
             text += "\n" + relayReport.joined(separator: "\n")
         }
         return text
@@ -162,7 +162,7 @@ final class StreamResolver {
 
         let (temporary, response) = try await URLSession.shared.download(for: request)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw InnerTubeError.noAudioStream("The audio download was refused (HTTP \(http.statusCode)).")
+            throw InnerTubeError.noAudioStream("El servidor de audio rechazó la descarga (HTTP \(http.statusCode)).")
         }
         try? FileManager.default.removeItem(at: target)
         try FileManager.default.moveItem(at: temporary, to: target)

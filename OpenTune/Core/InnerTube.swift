@@ -17,8 +17,8 @@ enum InnerTubeError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case let .http(code): return "The server answered with HTTP \(code)."
-        case .malformedData: return "The server sent a reply this app could not read."
+        case let .http(code): return "El servidor respondió con HTTP \(code)."
+        case .malformedData: return "El servidor envió una respuesta que la app no pudo leer."
         case let .unavailable(reason): return reason
         case let .noAudioStream(reason): return reason
         }
@@ -404,30 +404,30 @@ final class InnerTube {
             do {
                 let streams = try await playerStreams(videoId: videoId, client: client)
                 if !streams.isEmpty { return streams }
-                refusals.append("\(client.name): no audio in the reply")
+                refusals.append("\(client.name): la respuesta no trae audio")
             } catch {
                 refusals.append("\(client.name): \(error.localizedDescription)")
             }
         }
 
-        var message = "YouTube did not hand over a playable stream for this track."
+        var message = "YouTube no entregó un streaming reproducible para esta pista."
         let botCheck = refusals.contains {
             let text = $0.lowercased()
             return text.contains("not a bot") || text.contains("sign in to confirm")
         }
         if botCheck {
             message = """
-            YouTube is asking this network to sign in ("Sign in to confirm you're not a bot").
-            It is a check on your internet address, not on the track. Two ways out: paste your YouTube cookies in Settings → Streams, or try another network (mobile data or a VPN). On its own it usually clears in a few hours.
+            YouTube pide iniciar sesión a esta red ("Sign in to confirm you're not a bot").
+            Es una comprobación de tu dirección de internet, no de la pista. Dos salidas: pegar tus cookies de YouTube en Ajustes → Streams, o probar otra red (datos móviles o una VPN). Por sí solo suele desaparecer en unas horas.
             """
             if !config.cookies.isEmpty {
                 if Self.sapisidAuthorization(cookies: config.cookies, origin: "https://www.youtube.com") == nil {
-                    message += "\nThe cookies you pasted have no SAPISID, so YouTube cannot tell they are a session. Export them again from a browser where you are signed in."
+                    message += "\nLas cookies que pegaste no tienen SAPISID, así que YouTube no puede ver que son una sesión. Expórtalas de nuevo desde un navegador con la sesión iniciada."
                 } else {
-                    message += "\nThe cookies you pasted were sent and YouTube still refused them."
+                    message += "\nLas cookies se enviaron y YouTube las rechazó igualmente."
                 }
             } else if refusals.count > 1 {
-                message += "\nEvery client it tried was refused:"
+                message += "\nTodos los clientes que probó fueron rechazados:"
             }
         }
         if !refusals.isEmpty {

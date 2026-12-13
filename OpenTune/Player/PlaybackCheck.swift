@@ -21,26 +21,26 @@ final class PlaybackCheck: ObservableObject {
 
         let sample = Song(id: "dQw4w9WgXcQ", title: "Never Gonna Give You Up")
         let target = song ?? sample
-        add("Track: \(target.title) [\(target.id)]")
-        add("Quality: \(settings.quality.label) · cookies: \(settings.cookies.isEmpty ? "none" : "set") · proxy: \(settings.streamProxy.isEmpty ? "none" : "set")")
+        add("Pista: \(target.title) [\(target.id)]")
+        add("Calidad: \(settings.quality.label) · cookies: \(settings.cookies.isEmpty ? "ninguna" : "puestas") · proxy: \(settings.streamProxy.isEmpty ? "ninguno" : "puesto")")
         if !settings.cookies.isEmpty {
             let header = settings.cookieHeader
             let sapisid = InnerTube.sapisidAuthorization(cookies: header, origin: "https://www.youtube.com")
-            add("cookies: \(header.count) char header · SAPISID \(header.contains("SAPISID=") ? "present" : "missing") · signed-in header \(sapisid == nil ? "not built" : "built")")
+            add("cookies: cabecera de \(header.count) caracteres · SAPISID \(header.contains("SAPISID=") ? "presente" : "ausente") · cabecera con sesión \(sapisid == nil ? "no construida" : "construida")")
         }
         if target.localPath != nil {
-            add("This track is an imported file; the network steps below use the sample id.")
+            add("Esta pista es un archivo importado; los pasos de red usan la pista de ejemplo.")
         }
 
         // 1. The inner player endpoint, client by client.
         do {
             let streams = try await InnerTube.shared.audioStreams(videoId: sample.id)
-            add("player: \(streams.count) audio format(s) for the sample track")
+            add("player: \(streams.count) formato(s) de audio para la pista de ejemplo")
             for stream in streams.prefix(8) {
                 add("   itag \(stream.itag) · \(stream.bitrate / 1000) kbps · \(stream.mimeType)")
             }
         } catch {
-            add("player refused: \(error.localizedDescription)")
+            add("player rechazó: \(error.localizedDescription)")
         }
 
         // 2. What the app itself resolves for the track that was tapped.
@@ -48,11 +48,11 @@ final class PlaybackCheck: ObservableObject {
         do {
             source = try await StreamResolver.shared.resolve(target, settings: settings)
         } catch {
-            add("resolver failed: \(error.localizedDescription)")
+            add("el resolvedor falló: \(error.localizedDescription)")
             return
         }
         let host = source.url.host ?? source.url.absoluteString
-        add("route: \(source.route.isEmpty ? "unknown" : source.route)")
+        add("ruta: \(source.route.isEmpty ? "desconocida" : source.route)")
         add("url: \(host)\(source.url.path)")
         if !StreamResolver.shared.relayReport.isEmpty {
             add("relay: " + StreamResolver.shared.relayReport.joined(separator: " · "))
@@ -60,7 +60,7 @@ final class PlaybackCheck: ObservableObject {
         if let expire = URLComponents(url: source.url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "expire" })?.value,
            let seconds = Double(expire) {
-            add("expires: \(Date(timeIntervalSince1970: seconds).formatted())")
+            add("caduca: \(Date(timeIntervalSince1970: seconds).formatted())")
         }
 
         // 3. Fetching the first kilobytes, with the headers the loader sends.
@@ -74,7 +74,7 @@ final class PlaybackCheck: ObservableObject {
             let range = http?.value(forHTTPHeaderField: "Content-Range") ?? "-"
             add("GET: HTTP \(http?.statusCode ?? -1) · \(data.count) B · \(type) · \(range)")
         } catch {
-            add("GET failed: \(error.localizedDescription)")
+            add("GET falló: \(error.localizedDescription)")
         }
 
         // 4. AVFoundation opening it through the loader the app uses.
@@ -82,31 +82,31 @@ final class PlaybackCheck: ObservableObject {
         for _ in 0..<24 {
             if loaderItem.status == .readyToPlay {
                 let seconds = loaderItem.duration.seconds
-                let shown = seconds.isFinite ? String(format: "%.1f", seconds) : "unknown"
-                add("loader item: ready · duration \(shown) s")
+                let shown = seconds.isFinite ? String(format: "%.1f", seconds) : "desconocida"
+                add("ítem del cargador: listo · duración \(shown) s")
                 break
             }
             if loaderItem.status == .failed {
-                add("loader item failed: \(loaderItem.error?.localizedDescription ?? "no error given")")
+                add("ítem del cargador falló: \(loaderItem.error?.localizedDescription ?? "sin error")")
                 break
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
         if loaderItem.status != .readyToPlay && loaderItem.status != .failed {
-            add("loader item: still status \(loaderItem.status.rawValue) after 6 s")
+            add("ítem del cargador: sigue en estado \(loaderItem.status.rawValue) tras 6 s")
         }
 
         // 5. Real playback, to tell "opens" from "plays".
-        var advanced = await play(loaderItem, label: "loader", limit: 10)
+        var advanced = await play(loaderItem, label: "cargador", limit: 10)
         if advanced <= 0 {
-            add("loader: \(StreamResourceLoader.shared.report())")
-            add("direct: giving the same URL to AVPlayer's own client")
-            advanced = await play(AVPlayerItem(asset: directAsset(source)), label: "direct", limit: 8)
+            add("cargador: \(StreamResourceLoader.shared.report())")
+            add("directo: la misma URL al cliente propio de AVPlayer")
+            advanced = await play(AVPlayerItem(asset: directAsset(source)), label: "directo", limit: 8)
         }
 
         // 6. The control experiment: the same bytes as a file.
         if advanced <= 0 {
-            add("stream: neither transport advanced. Checking the same audio from disk.")
+            add("streaming: ningún transporte avanzó. Probando el mismo audio desde disco.")
             await playFromDisk(source, songID: target.id)
         }
     }
@@ -123,7 +123,7 @@ final class PlaybackCheck: ObservableObject {
             try? await Task.sleep(nanoseconds: 500_000_000)
             let seconds = probe.currentTime().seconds
             if seconds.isFinite && seconds > 0.2 {
-                add("\(label): \(Self.format(seconds)) s of audio in \(Double(step + 1) / 2) s")
+                add("\(label): \(Self.format(seconds)) s de audio en \(Double(step + 1) / 2) s")
                 return seconds
             }
             if step == 3 || step == limit * 2 - 1 {
@@ -140,15 +140,15 @@ final class PlaybackCheck: ObservableObject {
         do {
             let file = try await StreamResolver.shared.download(source, songID: songID)
             let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
-            add("download: \(size / 1024) KB at \(file.lastPathComponent)")
-            let seconds = await play(AVPlayerItem(url: file), label: "disk", limit: 8)
+            add("descarga: \(size / 1024) KB en \(file.lastPathComponent)")
+            let seconds = await play(AVPlayerItem(url: file), label: "disco", limit: 8)
             if seconds > 0 {
-                add("disk: the audio is fine, the transfer was the problem")
+                add("disco: el audio está bien, el problema era la transferencia")
             } else {
-                add("disk: also stuck. This is the audio itself, not the network")
+                add("disco: también se atasca. El problema es el audio, no la red")
             }
         } catch {
-            add("download failed: \(error.localizedDescription)")
+            add("la descarga falló: \(error.localizedDescription)")
         }
     }
 
@@ -171,18 +171,18 @@ final class PlaybackCheck: ObservableObject {
     private static func describe(_ player: AVPlayer) -> String {
         let status: String
         switch player.timeControlStatus {
-        case .paused: status = "paused"
-        case .waitingToPlayAtSpecifiedRate: status = "waiting"
-        case .playing: status = "playing"
-        @unknown default: status = "unknown"
+        case .paused: status = "en pausa"
+        case .waitingToPlayAtSpecifiedRate: status = "esperando"
+        case .playing: status = "reproduciendo"
+        @unknown default: status = "desconocido"
         }
-        let waiting = player.reasonForWaitingToPlay?.rawValue ?? "none"
+        let waiting = player.reasonForWaitingToPlay?.rawValue ?? "ninguno"
         let item = player.currentItem
         let loaded = item?.loadedTimeRanges.first?.timeRangeValue.duration.seconds ?? 0
         let buffered = loaded.isFinite ? String(format: "%.1f", loaded) : "0"
-        let keepUp = item?.isPlaybackLikelyToKeepUp == true ? "yes" : "no"
-        let empty = item?.isPlaybackBufferEmpty == true ? "yes" : "no"
-        return "\(status) · waiting: \(waiting) · buffered \(buffered)s · keepUp \(keepUp) · empty \(empty)"
+        let keepUp = item?.isPlaybackLikelyToKeepUp == true ? "sí" : "no"
+        let empty = item?.isPlaybackBufferEmpty == true ? "sí" : "no"
+        return "\(status) · esperando: \(waiting) · almacenado \(buffered)s · keepUp \(keepUp) · vacío \(empty)"
     }
 
     private static func format(_ seconds: Double) -> String {

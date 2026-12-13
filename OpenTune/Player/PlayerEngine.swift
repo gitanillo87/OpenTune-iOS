@@ -1,4 +1,4 @@
-import AVFoundation
+﻿import AVFoundation
 import MediaPlayer
 import SwiftUI
 import UIKit
@@ -63,6 +63,9 @@ final class PlayerEngine: ObservableObject {
     /// Where a seek is heading while AVPlayer still reports the old clock. The
     /// UI shows this so the thumb does not jump back mid-seek.
     private var pendingSeekTarget: Double?
+    /// After this instant the real clock wins: a target that never arrives must
+    /// not pin the bar to a position the audio is not at.
+    private var pendingSeekDeadline = Date.distantPast
     private var seekWatchdog: Task<Void, Never>?
     /// Position to start an item at when it has to be rebuilt (a seek the proxy
     /// asset refused), so the track resumes where the finger left it.
@@ -207,6 +210,7 @@ final class PlayerEngine: ObservableObject {
         lastSeekTime = Date()
         position = clamped
         pendingSeekTarget = clamped
+        pendingSeekDeadline = Date().addingTimeInterval(8)
         if wasPlaying {
             isBuffering = true
             isStalled = false
@@ -270,6 +274,8 @@ final class PlayerEngine: ObservableObject {
                 }
             }
             guard let self, generation == self.seekGeneration else { return }
+            // The clock never moved. A rebuilt item is the one path that always
+            // starts where asked; it is tried once per seek, never in a loop.
             self.reload(at: target)
         }
     }
@@ -384,6 +390,8 @@ final class PlayerEngine: ObservableObject {
         // different track if resolving the stream fails for this one.
         let resumeAt = pendingResumeTime
         pendingResumeTime = nil
+        pendingSeekTarget = nil
+        pendingSeekDeadline = .distantPast
         position = 0
         errorMessage = nil
         if autoplay { isPlaying = true }
@@ -408,8 +416,17 @@ final class PlayerEngine: ObservableObject {
                 // song carries on from where the finger was.
                 if let resumeAt {
                     self.position = resumeAt
+                    // Shown until the new item's clock arrives there; the time
+                    // observer gives up on this if it never does.
+                    self.pendingSeekTarget = resumeAt
+                    self.pendingSeekDeadline = Date().addingTimeInterval(12)
+                    // The completion-handler form on purpose: inside a Task the
+                    // compiler picks the async `seek` and the call would need an
+                    // `await` this path does not want.
                     self.player.seek(to: CMTime(seconds: resumeAt, preferredTimescale: 600),
-                                     toleranceBefore: .zero, toleranceAfter: .zero)
+                                     toleranceBefore: .zero,
+                                     toleranceAfter: .zero,
+                                     completionHandler: nil)
                 }
                 // The spinner stays until the player reports it is playing; the
                 // item being installed is not the same as audio coming out.
@@ -484,18 +501,22 @@ final class PlayerEngine: ObservableObject {
                 // Initial start: try the other transport once, then wait longer.
                 let elapsed = Date().timeIntervalSince(startedAt)
                 if elapsed < 9, !self.loadedDirectly, song.localPath == nil {
+                    // A rebuilt item starts at zero unless it is told where the
+                    // audio had got to.
+                    let clock = self.player.currentTime().seconds
+                    if clock.isFinite, clock > 1 { self.pendingResumeTime = clock }
                     self.load(index: self.index, autoplay: true, direct: true)
                     return
                 }
                 if elapsed < 20 { continue }
 
-                let waiting = self.player.reasonForWaitingToPlay?.rawValue ?? "no reason given"
+                let waiting = self.player.reasonForWaitingToPlay?.rawValue ?? "sin motivo indicado"
                 let status = self.player.currentItem?.status.rawValue ?? -99
                 self.isPlaying = false
                 self.isBuffering = false
                 self.isStalled = false
                 self.errorMessage = self.player.currentItem?.error?.localizedDescription
-                    ?? "The audio never started (item status \(status), waiting for: \(waiting)). Loader: \(StreamResourceLoader.shared.report()). If the ring/silent switch is on, turn it off."
+                    ?? "El audio no llegÃ³ a empezar (estado del Ã­tem \(status), esperando: \(waiting)). Cargador: \(StreamResourceLoader.shared.report()). Si el interruptor de silencio estÃ¡ activado, apÃ¡galo."
                 return
             }
         }
@@ -520,7 +541,7 @@ final class PlayerEngine: ObservableObject {
             isPlaying = false
             isBuffering = false
             isStalled = false
-            errorMessage = reason ?? "Playback stopped unexpectedly."
+            errorMessage = reason ?? "La reproducción se detuvo de repente."
             return
         }
         if !loadedDirectly {
@@ -534,7 +555,7 @@ final class PlayerEngine: ObservableObject {
             isPlaying = false
             isBuffering = false
             isStalled = false
-            errorMessage = reason ?? "Playback stopped unexpectedly."
+            errorMessage = reason ?? "La reproducción se detuvo de repente."
             return
         }
         retriedStreams.insert(song.id)
@@ -632,8 +653,11 @@ final class PlayerEngine: ObservableObject {
                 guard seconds.isFinite else { return }
                 // While a seek is in flight AVPlayer keeps reporting the old
                 // clock; showing it would make the thumb jump backwards.
-                if let target = self.pendingSeekTarget, abs(seconds - target) > 2.5 {
-                    return
+                if let target = self.pendingSeekTarget {
+                    if abs(seconds - target) > 2.5, Date() < self.pendingSeekDeadline {
+                        return
+                    }
+                    self.pendingSeekTarget = nil
                 }
                 self.position = max(0, seconds)
                 let itemDuration = self.player.currentItem?.duration.seconds ?? 0
